@@ -55,6 +55,11 @@ describe("listDataFiles", () => {
     expect(listing.truncated).toBe(false);
   });
 
+  it("leaves out folders skipDir names", async () => {
+    const listing = await listDataFiles(dir, { skipDir: (rel) => rel === "existing" });
+    expect(listing.status === "ok" && listing.files.map((f) => f.path)).toEqual(["ideas.pdf"]);
+  });
+
   it("truncates at maxFiles", async () => {
     const listing = await listDataFiles(dir, { maxFiles: 1 });
     expect(listing.status === "ok" && listing.truncated).toBe(true);

@@ -168,9 +168,10 @@ describe("person helpers", () => {
     ]);
     expect(r.candidates.map((c) => [c.file, c.kind])).toEqual([
       ["persons/xenia/existing/rose.png", "existing"],
+      ["persons/xenia/layouts/x.png", "arm-photo"],
+      ["persons/xenia/loose.png", "arm-photo"],
       ["persons/xenia/photos/arm.jpg", "arm-photo"],
     ]);
-    expect(r.outside).toEqual(["persons/xenia/layouts/x.png", "persons/xenia/loose.png"]);
   });
 
   it("lets the sample switch persons but nothing else", () => {
