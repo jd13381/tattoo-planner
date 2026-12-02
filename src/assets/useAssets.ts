@@ -93,11 +93,13 @@ export function announceManifestChanged(): void {
 /**
  * The manifest listing. `reload` first catalogues new images in the data folder (as
  * `npm run assets:scan`), then re-reads the manifest and drops cached images; `scanNote` says what the
- * last scan did.
+ * last scan did. `rescan` does the same quietly (a note only when it found something), for
+ * pages that look for new images each time they are opened.
  */
 export function useAssetListing(): {
   listing: AssetListing | null;
   reload: () => void;
+  rescan: () => void;
   scanNote: string | null;
 } {
   const [listing, setListing] = useState<AssetListing | null>(null);
@@ -123,30 +125,36 @@ export function useAssetListing(): {
       cancelled = true;
     };
   }, [request]);
-  const reload = useCallback(() => {
-    setScanNote("Looking for new images…");
+  const scan = useCallback((quiet: boolean) => {
+    if (!quiet) setScanNote("Looking for new images…");
     fetch(ASSETS_SCAN_ENDPOINT, { method: "POST" })
       .then(async (r) => {
         const body = (await r.json().catch(() => ({}))) as ScanReport & { error?: string };
         if (!r.ok) throw new Error(body.error ?? `HTTP ${r.status}`);
-        setScanNote(scanSummary(body));
+        if (!quiet || body.added.length > 0 || body.unsupported.length > 0 || body.truncated)
+          setScanNote(scanSummary(body));
         if (body.added.length > 0) announceManifestChanged();
       })
-      .catch((e: unknown) =>
-        setScanNote(`Could not look for new images: ${e instanceof Error ? e.message : String(e)}`),
-      )
+      .catch((e: unknown) => {
+        // Quiet: no project, or the read-only sample; the Reload button still says why.
+        if (!quiet)
+          setScanNote(`Could not look for new images: ${e instanceof Error ? e.message : String(e)}`);
+      })
       .finally(() => {
-        clearImages();
+        // A quiet scan keeps the decoded images: it only adds entries for new files.
+        if (!quiet) clearImages();
         setRequest((n) => n + 1);
       });
   }, []);
+  const reload = useCallback(() => scan(false), [scan]);
+  const rescan = useCallback(() => scan(true), [scan]);
   useEffect(() => {
     // New entries only: cached images stay valid, so just re-read the list.
     const onChange = () => setRequest((n) => n + 1);
     window.addEventListener(MANIFEST_CHANGED_EVENT, onChange);
     return () => window.removeEventListener(MANIFEST_CHANGED_EVENT, onChange);
   }, []);
-  return { listing, reload, scanNote };
+  return { listing, reload, rescan, scanNote };
 }
 
 /**

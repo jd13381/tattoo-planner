@@ -281,6 +281,27 @@ describe("asset actions (Jan's legacy folder)", () => {
     });
     expect(await manifest()).toContain(JAN_MANIFEST.trimEnd());
   });
+
+  it("uploads an image into uploads/ (the Image studio's Upload mode) as an idea", async () => {
+    const send = (q: string) =>
+      api(`api/assets/import?${q}`, {
+        method: "POST",
+        headers: { "Content-Type": "image/png" },
+        body: "png bytes",
+      });
+    expect((await send("name=a.png&category=reference&folder=exports")).status).toBe(400);
+    expect((await send("name=a.png&category=existing&folder=uploads")).status).toBe(400);
+    expect((await send("name=../a.png&category=reference&folder=uploads")).status).toBe(200);
+    const r = (await (
+      await send("name=Wolf Sketch.png&category=reference&folder=uploads")
+    ).json()) as ImportResult;
+    expect(r).toMatchObject({ id: "uploads-wolf-sketch", file: "uploads/Wolf Sketch.png" });
+    expect(await readFile(path.join(data, "uploads", "Wolf Sketch.png"), "utf8")).toBe("png bytes");
+    const entry = (await listing()).assets.find((a) => a.id === r.id);
+    expect(entry).toMatchObject({ kind: "reference", effectiveCategory: "reference", exists: true });
+    expect(entry?.category).toBeUndefined();
+    expect(await manifest()).toContain(JAN_MANIFEST.trimEnd());
+  });
 });
 
 describe("pending deletes", () => {

@@ -9,7 +9,7 @@
 //
 // Layout (full-bleed workspace): asset browser | canvas (version strip, attempts, focus view) | inspector.
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { facets, filterAssets, NO_FILTER, type AssetFilter } from "../assets/filter.ts";
+import { importFile, runBatch } from "../assets/actions.ts";
 import { announceManifestChanged, useAssetListing } from "../assets/useAssets.ts";
 import { assetImageUrl, type AssetInfo } from "../assets/types.ts";
 import { BuiltinPanel, BuiltinPreview } from "./BuiltinPanel.tsx";
@@ -22,7 +22,9 @@ import {
   type BuiltinParams,
 } from "./builtin.ts";
 import { useResolvedTheme } from "../ui/useTheme.ts";
-import { showInStudio, STUDIO_FACET_LABELS, studioFacetOf, type StudioFacet } from "./edit.ts";
+import { showInStudio } from "./edit.ts";
+import { browse, cleared } from "./studioList.ts";
+import { dragHasFiles, StudioBrowser, UploadArea, useStudioView } from "./StudioBrowser.tsx";
 import { STUDIO_REQUEST_EVENT, takeStudioRequest, type StudioRequest } from "../projection/studioLink.ts";
 import { BACKGROUND_PRESETS } from "./background.ts";
 import { encodePng, loadPixels } from "./pixelsDom.ts";
@@ -143,13 +145,20 @@ function useBackdrop(): [Backdrop, (b: Backdrop) => void] {
 
 /** `active`: the tab is shown; the page stays mounted while hidden, so its keys are off then. */
 export function ImageEditPage({ active = true }: { active?: boolean }) {
-  const { listing, reload, scanNote } = useAssetListing();
+  const { listing, reload, rescan, scanNote } = useAssetListing();
   const { overview, error: serviceError, refresh } = useEditOverview();
-  // Coming back to the tab: fetch the jobs again (they may have finished while it was hidden).
+  // Coming back to the tab: fetch the jobs again (they may have finished while it was hidden), and
+  // catalogue images copied into the project folder meanwhile, so no Reload click is needed.
   useEffect(() => {
-    if (active) refresh();
-  }, [active, refresh]);
-  const [filter, setFilter] = useState<AssetFilter>(NO_FILTER);
+    if (!active) return;
+    refresh();
+    rescan();
+  }, [active, refresh, rescan]);
+  const [listView, setListView] = useStudioView();
+  // Upload mode (Jan, 2026-12-02): the canvas becomes a drop area; files go to uploads/.
+  const [uploadMode, setUploadMode] = useState(false);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const [dropOver, setDropOver] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [instruction, setInstruction] = useState("");
   const [engine, setEngine] = useState<EditEngine>("builtin");
@@ -182,38 +191,34 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
       setSelectedId(r.assetId);
       setInstruction(r.instruction);
       setOpId("tattoo-ink");
-      setFilter(NO_FILTER);
+      setListView(cleared);
+      setUploadMode(false);
       setViewIndex(null);
       setFocusId(null);
     };
     take();
     window.addEventListener(STUDIO_REQUEST_EVENT, take);
     return () => window.removeEventListener(STUDIO_REQUEST_EVENT, take);
-  }, []);
+  }, [setListView]);
 
+  // Every image whose file is there; the list shows hidden ones only on request (studioList.ts).
+  const present = useMemo(
+    () => (listing?.status === "ok" ? listing.assets.filter((a) => a.exists) : []),
+    [listing],
+  );
+  // Listed even when hidden: the one being edited, one sent here on purpose.
+  const keep = useMemo(
+    () => [selectedId, errand?.assetId].filter((x): x is string => !!x),
+    [selectedId, errand],
+  );
   const assets = useMemo(
-    () =>
-      listing?.status === "ok"
-        ? listing.assets.filter(
-            (a) =>
-              a.exists &&
-              // Hidden images stay out, except the one being edited or one sent here on purpose.
-              (showInStudio(a) || a.id === selectedId || a.id === errand?.assetId),
-          )
-        : [],
-    [listing, selectedId, errand],
+    () => present.filter((a) => showInStudio(a) || keep.includes(a.id)),
+    [present, keep],
   );
-  // The section select shows the catalogue's sections (body photos as one), never raw kinds.
-  const kinds = useMemo(() => facets(assets.map(studioFacetOf)), [assets]);
-  const tags = useMemo(() => facets(assets.flatMap((a) => a.tags)), [assets]);
-  const shown = useMemo(
-    () =>
-      filterAssets(
-        assets.filter((a) => !filter.kind || studioFacetOf(a) === filter.kind),
-        { ...filter, kind: "" },
-      ),
-    [assets, filter],
-  );
+  const shownCount = useMemo(() => browse(present, listView, keep).length, [present, listView, keep]);
+  const listedCount = present.filter(
+    (a) => listView.showHidden || showInStudio(a) || keep.includes(a.id),
+  ).length;
   const selected = assets.find((a) => a.id === selectedId) ?? null;
   const sessions = useMemo(() => overview?.sessions ?? [], [overview]);
   const allJobs = useMemo(() => overview?.jobs ?? [], [overview]);
@@ -415,6 +420,47 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
     setFlash(`Saved as ${job.kept?.id ?? "a new image"}`);
   };
 
+  /** Copies dropped or chosen images into uploads/, then opens the first one for editing. */
+  const upload = async (files: readonly File[]) => {
+    if (uploadBusy || files.length === 0) return;
+    setUploadBusy(true);
+    setActionError(null);
+    setFlash(null);
+    const ids: string[] = [];
+    const errors: string[] = [];
+    for (const f of files) {
+      try {
+        ids.push((await importFile(f, "reference", null, "uploads")).id);
+      } catch (e) {
+        errors.push(e instanceof Error ? e.message : String(e));
+      }
+    }
+    setUploadBusy(false);
+    if (ids.length > 0) {
+      announceManifestChanged();
+      // Nothing in the list may hide the new image.
+      setListView(cleared);
+      setUploadMode(false);
+      setMode("edit");
+      setSelectedId(ids[0]!);
+      resetView();
+      setFlash(`Uploaded ${ids.length === 1 ? ids[0] : `${ids.length} images`} to uploads/`);
+    }
+    if (errors.length > 0) setActionError(`Not uploaded: ${errors.join("; ")}`);
+  };
+
+  /** Hides an image from the lists (as the Assets tab's Hide), or shows a hidden one again. */
+  const toggleHidden = (a: AssetInfo) =>
+    void act(async () => {
+      await runBatch({ action: a.hidden ? "unhide" : "hide", ids: [a.id] });
+      announceManifestChanged();
+      setFlash(
+        a.hidden
+          ? `${a.id} is shown again`
+          : `${a.id} is hidden${listView.showHidden ? "" : " · View → Show hidden images brings it back"}`,
+      );
+    });
+
   const saveVersion = (k: number) => {
     if (!session || k < 1) return;
     void act(async () =>
@@ -543,108 +589,40 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
 
   // ── Left: asset browser ──
   let browser: ReactNode;
-  if (assets.length === 0)
+  if (present.length === 0)
     browser = (
       <div className="studio-assets-empty">
         <p className="muted small">
-          No images yet. Copy them into <code>images/</code> in the project folder, then click Reload.
+          No images yet. Upload some, or copy them into the project folder, then click Reload.
         </p>
       </div>
     );
   else
     browser = (
-      <>
-        <div className="studio-filters">
-          <input
-            type="search"
-            placeholder="Search id, notes, source"
-            value={filter.text}
-            onChange={(e) => setFilter({ ...filter, text: e.target.value })}
-            aria-label="Search images"
-          />
-          <select
-            value={filter.kind}
-            onChange={(e) => setFilter({ ...filter, kind: e.target.value })}
-            aria-label="Section"
-          >
-            <option value="">All sections</option>
-            {kinds.map((k) => (
-              <option key={k.value} value={k.value}>
-                {STUDIO_FACET_LABELS[k.value as StudioFacet] ?? k.value} ({k.count})
-              </option>
-            ))}
-          </select>
-          <select
-            value={filter.tag}
-            onChange={(e) => setFilter({ ...filter, tag: e.target.value })}
-            aria-label="Tag"
-          >
-            <option value="">All tags</option>
-            {tags.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.value} ({t.count})
-              </option>
-            ))}
-          </select>
-        </div>
-        {usesRefs && (
-          <p className="studio-assets-hint faint">
-            {mode === "edit"
-              ? "Click to pick · the corner button adds a reference"
-              : `Click to add as a reference · up to ${MAX_REFS}`}
-          </p>
-        )}
-        {shown.length === 0 ? (
-          <p className="muted small studio-assets-none">No image matches the filter.</p>
-        ) : (
-          <ul className="studio-thumbs">
-            {shown.map((a) => {
-              const refIndex = references.indexOf(a.id);
-              const isRef = refIndex !== -1;
-              const current = mode === "edit" ? a.id === selectedId : isRef;
-              return (
-                <li key={a.id} className={isRef ? "is-ref" : undefined}>
-                  <button
-                    type="button"
-                    className={`studio-thumb${current ? " current" : ""}`}
-                    aria-pressed={current}
-                    title={[a.id, a.file, a.notes, editing.has(a.id) && "editing session open"]
-                      .filter(Boolean)
-                      .join("\n")}
-                    onClick={() => (mode === "edit" ? select(a) : toggleReference(a.id))}
-                  >
-                    <img src={assetImageUrl(a.id)} alt="" loading="lazy" decoding="async" />
-                    <span className="studio-thumb-id">{a.id}</span>
-                    {editing.has(a.id) && (
-                      <span className="thumb-session" aria-label="Editing session open">
-                        editing
-                      </span>
-                    )}
-                  </button>
-                  {usesRefs && mode === "edit" && (
-                    <button
-                      type="button"
-                      className={`ref-badge${isRef ? " on" : ""}`}
-                      aria-pressed={isRef}
-                      aria-label={isRef ? `Remove reference ${a.id}` : `Add ${a.id} as a reference`}
-                      disabled={!isRef && references.length >= MAX_REFS}
-                      title="Send this image to GPT Image as a reference"
-                      onClick={() => toggleReference(a.id)}
-                    >
-                      {isRef ? refIndex + 1 : "+"}
-                    </button>
-                  )}
-                  {mode === "create" && isRef && (
-                    <span className="ref-badge on" aria-hidden="true">
-                      {refIndex + 1}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </>
+      <StudioBrowser
+        assets={present}
+        view={listView}
+        onView={setListView}
+        keep={keep}
+        mode={mode}
+        selectedId={selectedId}
+        references={references}
+        maxRefs={MAX_REFS}
+        usesRefs={usesRefs}
+        editing={editing}
+        onPick={select}
+        onToggleRef={toggleReference}
+        onHide={toggleHidden}
+        hint={
+          usesRefs && (
+            <p className="studio-assets-hint faint">
+              {mode === "edit"
+                ? "Click to pick · the corner button adds a reference"
+                : `Click to add as a reference · up to ${MAX_REFS}`}
+            </p>
+          )
+        }
+      />
     );
 
   // ── Centre: canvas ──
@@ -664,8 +642,12 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
               The original stays as it is.
             </p>
             <div className="studio-hint-actions">
+              <button type="button" onClick={() => setUploadMode(true)}>
+                Upload images
+              </button>
               <button
                 type="button"
+                className="ghost"
                 onClick={() => {
                   setTileable(false);
                   switchMode("create");
@@ -935,12 +917,35 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
   const ready = own.filter((j) => j.state === "done" && !session?.versions.includes(j.id)).length;
 
   return (
-    <div className={`studio backdrop-${backdrop}`}>
+    <div
+      className={`studio backdrop-${backdrop}${dropOver ? " drop-over" : ""}`}
+      onDragOver={(e) => {
+        if (!dragHasFiles(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+        if (!dropOver) setDropOver(true);
+      }}
+      onDragLeave={(e) => {
+        // Leaving for a child element is not leaving the studio.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropOver(false);
+      }}
+      onDrop={(e) => {
+        if (!dragHasFiles(e)) return;
+        e.preventDefault();
+        setDropOver(false);
+        void upload(Array.from(e.dataTransfer.files));
+      }}
+    >
+      {dropOver && (
+        <div className="studio-drop-overlay" aria-hidden="true">
+          <span>Drop to upload into uploads/</span>
+        </div>
+      )}
       <aside className="studio-assets" aria-label="Images">
         <div className="studio-col-head">
           <h2 className="float-title">{mode === "create" && !tileable ? "References" : "Images"}</h2>
           <span className="mono faint">
-            {shown.length === assets.length ? assets.length : `${shown.length}/${assets.length}`}
+            {shownCount === listedCount ? listedCount : `${shownCount}/${listedCount}`}
           </span>
           <span className="spacer" />
           <button
@@ -957,7 +962,7 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
       </aside>
 
       <section className="studio-stage" aria-label="Preview">
-        {(barTitle !== null || focusJob || session) && (
+        {!uploadMode && (barTitle !== null || focusJob || session) && (
           <div className="float float-bar studio-bar">
             {focusJob ? (
               <>
@@ -1051,7 +1056,18 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
             </button>
           </div>
         )}
-        <div className="studio-canvas">{canvas}</div>
+        <div className="studio-canvas">
+          {uploadMode ? (
+            <UploadArea
+              busy={uploadBusy}
+              disabled={overview && !overview.builtin.enabled ? overview.builtin.reason : null}
+              error={actionError}
+              onFiles={(f) => void upload(f)}
+            />
+          ) : (
+            canvas
+          )}
+        </div>
 
         {(flash || session || sessions.length > 0) && (
           <div className="float status-bar studio-status">
@@ -1110,7 +1126,7 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
                 ["create", true, "Background", "A seamless tile for background layers"],
               ] as const
             ).map(([m, t, label, title]) => {
-              const on = mode === m && (m === "edit" || tileable === t);
+              const on = !uploadMode && mode === m && (m === "edit" || tileable === t);
               return (
                 <button
                   key={label}
@@ -1119,6 +1135,7 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
                   aria-pressed={on}
                   title={title}
                   onClick={() => {
+                    setUploadMode(false);
                     setTileable(t);
                     switchMode(m);
                   }}
@@ -1127,235 +1144,259 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
                 </button>
               );
             })}
+            <button
+              type="button"
+              className={uploadMode ? "active" : ""}
+              aria-pressed={uploadMode}
+              title="Add images from this computer; they go to uploads/"
+              onClick={() => setUploadMode(true)}
+            >
+              Upload
+            </button>
           </span>
         </div>
 
         <div className="studio-inspector-body">
-          {serviceError && (
-            <div className="notices">
-              <p className="notice error">{serviceError}</p>
-            </div>
-          )}
-
-          {mode === "create" && !session && keyMissing && <KeySetup creating />}
-
-          {mode === "create" && !session && tileable && (
-            <BackgroundSettings
-              name={name}
-              disabled={!generativeOk}
-              onName={setName}
-              onPreset={(p) => {
-                setName(p.name);
-                setInstruction(p.subject);
-              }}
-            />
-          )}
-
-          {mode === "create" && !session && !tileable && (
-            <NewImageSettings
-              name={name}
-              size={size}
-              background={background}
-              disabled={!generativeOk}
-              onName={setName}
-              onSize={setSize}
-              onBackground={setBackground}
-            />
-          )}
-
-          {noImage ? null : (
+          {uploadMode ? (
+            <InspectorSection title="Upload">
+              <p className="small muted">
+                Each image is copied into <code>uploads/</code> in the project folder and catalogued, so it
+                appears in every image list. Nothing leaves this computer. You can also drop images onto the
+                Image studio in any mode.
+              </p>
+            </InspectorSection>
+          ) : (
             <>
-              {!creatingNew && (
-                <InspectorSection
-                  title="Engine"
-                  note={
-                    engineLabel ? (
-                      <span className="mono" title="Model that runs the edit">
-                        {engineLabel}
-                      </span>
-                    ) : undefined
-                  }
-                >
-                  <div className="engine-options" role="radiogroup" aria-label="Engine">
-                    {(
-                      [
-                        ["builtin", "Built-in", "Quick edits on this computer. Free, no key."],
-                        [
-                          "openai",
-                          "Generative",
-                          keyMissing ? "GPT Image redraws it. Needs an API key." : "GPT Image redraws it.",
-                        ],
-                      ] as const
-                    ).map(([value, title, sub]) => (
-                      <button
-                        key={value}
-                        type="button"
-                        role="radio"
-                        aria-checked={engine === value}
-                        className={`engine-option${engine === value ? " on" : ""}`}
-                        onClick={() => setEngine(value)}
-                      >
-                        <strong>
-                          {title}
-                          {value === "openai" && keyMissing && <KeyIcon />}
-                        </strong>
-                        <span>{sub}</span>
-                      </button>
-                    ))}
-                  </div>
-                  {keyMissing && engine === "builtin" && (
-                    <p className="studio-keyline">
-                      Generative edits need an OpenAI API key. <a href={KEY_HREF}>Set one up in Settings</a>
-                    </p>
-                  )}
-                </InspectorSection>
+              {serviceError && (
+                <div className="notices">
+                  <p className="notice error">{serviceError}</p>
+                </div>
               )}
 
-              {activeEngine === "openai" && keyMissing && !creatingNew ? (
-                <KeySetup />
-              ) : activeEngine === "builtin" ? (
-                <InspectorSection title="Operation">
-                  <BuiltinPanel
-                    opId={opId}
-                    params={params}
-                    disabled={busy}
-                    onOp={setOpId}
-                    onParams={(p) => setOpParams((all) => ({ ...all, [opId]: p }))}
-                  />
-                </InspectorSection>
-              ) : (
+              {mode === "create" && !session && keyMissing && <KeySetup creating />}
+
+              {mode === "create" && !session && tileable && (
+                <BackgroundSettings
+                  name={name}
+                  disabled={!generativeOk}
+                  onName={setName}
+                  onPreset={(p) => {
+                    setName(p.name);
+                    setInstruction(p.subject);
+                  }}
+                />
+              )}
+
+              {mode === "create" && !session && !tileable && (
+                <NewImageSettings
+                  name={name}
+                  size={size}
+                  background={background}
+                  disabled={!generativeOk}
+                  onName={setName}
+                  onSize={setSize}
+                  onBackground={setBackground}
+                />
+              )}
+
+              {noImage ? null : (
                 <>
-                  <InspectorSection
-                    title={creatingNew ? "Description" : "Prompt"}
-                    note={
-                      creatingNew && engineLabel ? (
-                        <span className="mono" title="Model that draws the image">
-                          {engineLabel}
-                        </span>
-                      ) : undefined
-                    }
-                  >
-                    {!creatingNew && (
-                      <div className="edit-presets" role="group" aria-label="Presets">
-                        {EDIT_PRESETS.map((p) => (
+                  {!creatingNew && (
+                    <InspectorSection
+                      title="Engine"
+                      note={
+                        engineLabel ? (
+                          <span className="mono" title="Model that runs the edit">
+                            {engineLabel}
+                          </span>
+                        ) : undefined
+                      }
+                    >
+                      <div className="engine-options" role="radiogroup" aria-label="Engine">
+                        {(
+                          [
+                            ["builtin", "Built-in", "Quick edits on this computer. Free, no key."],
+                            [
+                              "openai",
+                              "Generative",
+                              keyMissing
+                                ? "GPT Image redraws it. Needs an API key."
+                                : "GPT Image redraws it.",
+                            ],
+                          ] as const
+                        ).map(([value, title, sub]) => (
                           <button
-                            key={p.label}
+                            key={value}
                             type="button"
-                            className="chip plain"
-                            onClick={() => setInstruction(p.instruction)}
+                            role="radio"
+                            aria-checked={engine === value}
+                            className={`engine-option${engine === value ? " on" : ""}`}
+                            onClick={() => setEngine(value)}
                           >
-                            {p.label}
+                            <strong>
+                              {title}
+                              {value === "openai" && keyMissing && <KeyIcon />}
+                            </strong>
+                            <span>{sub}</span>
                           </button>
                         ))}
                       </div>
-                    )}
-                    <label className="sr-only" htmlFor="edit-instruction">
-                      {creatingNew ? "What should it show?" : "What should change?"}
-                    </label>
-                    <textarea
-                      id="edit-instruction"
-                      rows={6}
-                      value={instruction}
-                      maxLength={2000}
-                      placeholder={
-                        creatingNew && tileable
-                          ? "What should the tile show? e.g. Wolken im Stil von Tattoo-Flash, locker verteilt. Or pick a preset above."
-                          : creatingNew
-                            ? "What should it show? e.g. Ein rotes Dreieck als Rahmen, Linien wie im Referenzbild; or a dotwork pattern for the forearm."
-                            : "What should change? e.g. Mache ein rotes Dreieck drumherum wie im Referenzbild (German is fine)."
-                      }
-                      onChange={(e) => setInstruction(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canRun) void run();
-                      }}
-                    />
-                    {instruction.length > 1500 && (
-                      <span className="studio-charcount mono faint">{instruction.length} / 2000</span>
-                    )}
-                  </InspectorSection>
-
-                  {usesRefs && (
-                    <InspectorSection
-                      title="References"
-                      note={
-                        <span className="mono">
-                          {references.length}/{MAX_REFS}
-                        </span>
-                      }
-                    >
-                      {references.length === 0 ? (
-                        <p className="faint small studio-section-hint">
-                          {mode === "create"
-                            ? "Optional: click images on the left to send them along."
-                            : "Optional: the + on an image on the left sends it along."}
+                      {keyMissing && engine === "builtin" && (
+                        <p className="studio-keyline">
+                          Generative edits need an OpenAI API key.{" "}
+                          <a href={KEY_HREF}>Set one up in Settings</a>
                         </p>
-                      ) : (
-                        <ul className="studio-refs" aria-label="Reference images">
-                          {references.map((id, i) => (
-                            <li key={id}>
-                              <span className="ref-num mono">{i + 1}</span>
-                              <img src={assetImageUrl(id)} alt="" />
-                              <span className="studio-ref-id">{id}</span>
-                              <button
-                                type="button"
-                                className="ghost icon-button small-button"
-                                aria-label={`Remove reference ${id}`}
-                                onClick={() => toggleReference(id)}
-                              >
-                                ×
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
                       )}
                     </InspectorSection>
                   )}
 
-                  <InspectorSection title="Settings">
-                    <div className="props studio-props">
-                      <div className="props-row">
-                        <span id="variants-label">Variants</span>
-                        <span className="segmented" role="group" aria-labelledby="variants-label">
-                          {VARIANT_CHOICES.map((n) => (
-                            <button
-                              key={n}
-                              type="button"
-                              className="mono"
-                              aria-pressed={variants === n}
-                              onClick={() => setVariants(n)}
-                            >
-                              {n}
-                            </button>
-                          ))}
-                        </span>
-                      </div>
-                    </div>
-                  </InspectorSection>
+                  {activeEngine === "openai" && keyMissing && !creatingNew ? (
+                    <KeySetup />
+                  ) : activeEngine === "builtin" ? (
+                    <InspectorSection title="Operation">
+                      <BuiltinPanel
+                        opId={opId}
+                        params={params}
+                        disabled={busy}
+                        onOp={setOpId}
+                        onParams={(p) => setOpParams((all) => ({ ...all, [opId]: p }))}
+                      />
+                    </InspectorSection>
+                  ) : (
+                    <>
+                      <InspectorSection
+                        title={creatingNew ? "Description" : "Prompt"}
+                        note={
+                          creatingNew && engineLabel ? (
+                            <span className="mono" title="Model that draws the image">
+                              {engineLabel}
+                            </span>
+                          ) : undefined
+                        }
+                      >
+                        {!creatingNew && (
+                          <div className="edit-presets" role="group" aria-label="Presets">
+                            {EDIT_PRESETS.map((p) => (
+                              <button
+                                key={p.label}
+                                type="button"
+                                className="chip plain"
+                                onClick={() => setInstruction(p.instruction)}
+                              >
+                                {p.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        <label className="sr-only" htmlFor="edit-instruction">
+                          {creatingNew ? "What should it show?" : "What should change?"}
+                        </label>
+                        <textarea
+                          id="edit-instruction"
+                          rows={6}
+                          value={instruction}
+                          maxLength={2000}
+                          placeholder={
+                            creatingNew && tileable
+                              ? "What should the tile show? e.g. Wolken im Stil von Tattoo-Flash, locker verteilt. Or pick a preset above."
+                              : creatingNew
+                                ? "What should it show? e.g. Ein rotes Dreieck als Rahmen, Linien wie im Referenzbild; or a dotwork pattern for the forearm."
+                                : "What should change? e.g. Mache ein rotes Dreieck drumherum wie im Referenzbild (German is fine)."
+                          }
+                          onChange={(e) => setInstruction(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canRun) void run();
+                          }}
+                        />
+                        {instruction.length > 1500 && (
+                          <span className="studio-charcount mono faint">{instruction.length} / 2000</span>
+                        )}
+                      </InspectorSection>
+
+                      {usesRefs && (
+                        <InspectorSection
+                          title="References"
+                          note={
+                            <span className="mono">
+                              {references.length}/{MAX_REFS}
+                            </span>
+                          }
+                        >
+                          {references.length === 0 ? (
+                            <p className="faint small studio-section-hint">
+                              {mode === "create"
+                                ? "Optional: click images on the left to send them along."
+                                : "Optional: the + on an image on the left sends it along."}
+                            </p>
+                          ) : (
+                            <ul className="studio-refs" aria-label="Reference images">
+                              {references.map((id, i) => (
+                                <li key={id}>
+                                  <span className="ref-num mono">{i + 1}</span>
+                                  <img src={assetImageUrl(id)} alt="" />
+                                  <span className="studio-ref-id">{id}</span>
+                                  <button
+                                    type="button"
+                                    className="ghost icon-button small-button"
+                                    aria-label={`Remove reference ${id}`}
+                                    onClick={() => toggleReference(id)}
+                                  >
+                                    ×
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </InspectorSection>
+                      )}
+
+                      <InspectorSection title="Settings">
+                        <div className="props studio-props">
+                          <div className="props-row">
+                            <span id="variants-label">Variants</span>
+                            <span className="segmented" role="group" aria-labelledby="variants-label">
+                              {VARIANT_CHOICES.map((n) => (
+                                <button
+                                  key={n}
+                                  type="button"
+                                  className="mono"
+                                  aria-pressed={variants === n}
+                                  onClick={() => setVariants(n)}
+                                >
+                                  {n}
+                                </button>
+                              ))}
+                            </span>
+                          </div>
+                        </div>
+                      </InspectorSection>
+                    </>
+                  )}
                 </>
+              )}
+
+              {!session && sessions.length > 0 && (
+                <OpenSessions
+                  sessions={sessions}
+                  allJobs={allJobs}
+                  onResume={(s) => {
+                    resetView();
+                    if (s.mode === "create") {
+                      setMode("create");
+                      setTileable(!!s.create?.tileable);
+                      setCreateSessionId(s.id);
+                    } else {
+                      setMode("edit");
+                      setSelectedId(s.assetId ?? null);
+                    }
+                  }}
+                />
               )}
             </>
           )}
-
-          {!session && sessions.length > 0 && (
-            <OpenSessions
-              sessions={sessions}
-              allJobs={allJobs}
-              onResume={(s) => {
-                resetView();
-                if (s.mode === "create") {
-                  setMode("create");
-                  setTileable(!!s.create?.tileable);
-                  setCreateSessionId(s.id);
-                } else {
-                  setMode("edit");
-                  setSelectedId(s.assetId ?? null);
-                }
-              }}
-            />
-          )}
         </div>
 
-        {!noImage && (
+        {!noImage && !uploadMode && (
           <div className="studio-run">
             {activeEngine === "builtin" ? (
               <>

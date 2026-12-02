@@ -61,7 +61,7 @@ Without a Developer ID certificate the app is ad-hoc signed and not notarised. S
 ## Cataloguing images from the command line
 
 ```sh
-npm run assets:scan  # catalogue new images in images/, photos/ and the older folders (Reload in the planner does the same)
+npm run assets:scan  # catalogue new images anywhere in the project folder except exports/ (Reload and opening the Image studio do the same)
 ```
 
 It scans the open project (`TATTOO_DATA_DIR`, else the remembered one) and writes only its `manifest.yaml`: an entry for every image no entry references yet, with an id from its path (`cards/rhonas.jpg` → `cards-rhonas`) and the kind from its folder (`images/` → `reference`, `photos/` → `arm-photo`, `backgrounds/` → `background`; older folders: `cards/` → `card-art`, `refs/` → `reference`, `existing/` → `existing`, `arm-photos/` → `arm-photo`). A text file with the same name next to an image (`refs/medusa.txt`) becomes its `source`. Running it again is safe: it only adds entries for new files. Your edits to `manifest.yaml` (ids, notes, tags, comments, order) are kept; a manifest with errors is never overwritten. Details: `docs/adr/0003-ideas-pdf-ingestion.md`.

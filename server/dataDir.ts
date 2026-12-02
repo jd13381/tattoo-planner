@@ -23,7 +23,12 @@ export function resolveDataDir(
   return path.resolve(root, expandUser(raw, home));
 }
 
-export type ListOptions = { maxFiles?: number; maxDepth?: number };
+export type ListOptions = {
+  maxFiles?: number;
+  maxDepth?: number;
+  /** Folders (path relative to the data folder) not to walk into, e.g. exports/ for the scan. */
+  skipDir?: (rel: string) => boolean;
+};
 
 /**
  * Lists the files in the data folder recursively, sorted by path.
@@ -44,11 +49,13 @@ export async function listDataFiles(dir: string, opts: ListOptions = {}): Promis
   let truncated = false;
   async function walk(rel: string, depth: number): Promise<void> {
     const entries = await readdir(path.join(dir, rel), { withFileTypes: true });
+    // Sorted, so a listing cut at maxFiles always drops the same files.
+    entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
       if (entry.name.startsWith(".")) continue;
       const childRel = rel ? `${rel}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
-        if (depth < maxDepth) await walk(childRel, depth + 1);
+        if (depth < maxDepth && !opts.skipDir?.(childRel)) await walk(childRel, depth + 1);
       } else if (entry.isFile()) {
         if (files.length >= maxFiles) {
           truncated = true;

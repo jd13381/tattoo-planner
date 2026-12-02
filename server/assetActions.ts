@@ -259,9 +259,21 @@ export function deleteAssets(
   });
 }
 
-export type ImportRequest = { name: string; category: AssetCategory; person: string | null };
+export type ImportRequest = {
+  name: string;
+  category: AssetCategory;
+  person: string | null;
+  /** A folder of its own instead of the section's: only uploads/ (the Image studio's Upload mode). */
+  folder?: typeof UPLOADS_FOLDER;
+};
 
-/** Checks the query of an import: a plain file name with an image extension, a category, a person. */
+/** Where the Image studio's Upload mode puts its files (Jan, 2026-12-02). */
+export const UPLOADS_FOLDER = "uploads";
+
+/**
+ * Checks the query of an import: a plain file name with an image extension, a category, a person,
+ * and optionally `folder=uploads` (then the category must be reference).
+ */
 export function parseImport(query: URLSearchParams, persons: readonly PersonDirs[]): ImportRequest {
   const raw = (query.get("name") ?? "").normalize("NFC");
   const name = raw.split(/[\\/]/).pop()!.trim();
@@ -280,7 +292,11 @@ export function parseImport(query: URLSearchParams, persons: readonly PersonDirs
     person = query.get("person") || persons[0]?.id || null;
     if (!persons.some((p) => p.id === person)) throw new HttpError(400, `unknown person ${person}`);
   }
-  return { name, category, person };
+  const folder = query.get("folder");
+  if (folder === null || folder === "") return { name, category, person };
+  if (folder !== UPLOADS_FOLDER || category !== "reference")
+    throw new HttpError(400, `folder must be ${UPLOADS_FOLDER} with category reference`);
+  return { name, category, person, folder };
 }
 
 /** Copies a dropped image into its section's folder (never overwriting) and catalogues it. */
@@ -292,7 +308,7 @@ export function importAsset(
 ): Promise<{ id: string; file: string }> {
   return withManifestLock(async () => {
     const defaultPerson = persons[0]?.id;
-    const folder = folderFor(req.category, req.person, defaultPerson);
+    const folder = req.folder ?? folderFor(req.category, req.person, defaultPerson);
     const abs = path.join(dataDir, folder);
     if (!isInside(path.resolve(dataDir), path.resolve(abs))) throw new HttpError(400, "invalid folder");
     await mkdir(abs, { recursive: true });
@@ -311,7 +327,8 @@ export function importAsset(
       id: assetIdFromPath(file),
       file,
       kind: kindFor(req.category),
-      category: req.category,
+      // An upload is an idea by its folder; a drop on a section names the section, as it always has.
+      ...(req.folder ? {} : { category: req.category }),
       ...(req.person && req.person !== defaultPerson ? { person: req.person } : {}),
       tags: [],
     };

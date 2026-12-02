@@ -7,7 +7,6 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { MANIFEST_FILE } from "../src/assets/manifest.ts";
 import { ManifestError } from "../src/assets/manifestDoc.ts";
-import { SCAN_FOLDERS } from "../src/assets/scan.ts";
 import { createContext, readEnv } from "../server/context.ts";
 import { scanDataFolder } from "../server/scanFolder.ts";
 import { DATA_DIR_VAR } from "../src/data/types.ts";
@@ -29,9 +28,8 @@ async function dataDir(): Promise<string> {
 async function scan(dir: string): Promise<void> {
   const r = await scanDataFolder(dir);
   if (r.truncated) console.warn("warning: the data folder has more files than listed; some may be missed");
-  console.log(`scan: ${r.found} image(s) in ${Object.keys(SCAN_FOLDERS).join("/, ")}/`);
+  console.log(`scan: ${r.found} image(s) in the project folder (exports/ and dot folders left out)`);
   for (const f of r.unsupported) console.warn(`  skipped (format the browser cannot show): ${f}`);
-  for (const f of r.outside) console.warn(`  not catalogued (outside the scanned folders): ${f}`);
   console.log(`${MANIFEST_FILE}: ${r.added.length} added${r.added.length ? "" : " (unchanged)"}`);
   for (const id of r.added) console.log(`  + ${id}`);
 }

@@ -166,7 +166,19 @@ export function jobUrl(id: string, action?: "keep" | "discard" | "cancel" | "inp
 export const INK_ONLY_INSTRUCTION =
   "Keep only the tattoo ink, exactly where it is. Remove the skin, its shadows and highlights, hair and the body's shape and everything around it: white or transparent background. Do not move, redraw, straighten or complete any line; keep the image's size and framing.";
 
+/**
+ * "Make a tattoo stencil, add a white background" (Jan, 2026-12-02), spelled out for GPT Image: line
+ * work like a transfer stencil, opaque white, nothing redesigned. The generative prompt keeps
+ * everything the instruction does not mention, so line work, shading and background are named here.
+ */
+export const STENCIL_INSTRUCTION =
+  "Turn the motif into a tattoo stencil, like the line drawing a tattoo artist transfers onto the skin: clean, crisp, solid black outlines of its shapes and of the inner details that matter. Even line weight, closed shapes, no sketchy, doubled or broken lines. No shading, no gradients, no grey, no colour, no textures. Put it on a plain, pure white background that fills the whole image, opaque, with no paper texture, shadow or transparency. Keep the motif's composition, proportions and position in the image exactly as they are, and invent no new details; leave out skin, the body and anything that is not part of the motif.";
+
 export const EDIT_PRESETS: readonly { label: string; instruction: string }[] = [
+  {
+    label: "Tattoo stencil",
+    instruction: STENCIL_INSTRUCTION,
+  },
   {
     label: "Simplify",
     instruction:
