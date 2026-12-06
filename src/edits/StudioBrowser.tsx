@@ -11,6 +11,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
+import { appWords } from "../appFlavour.ts";
 import { assetImageUrl, type AssetInfo } from "../assets/types.ts";
 import type { StudioFacet } from "./edit.ts";
 import {
@@ -344,8 +345,8 @@ export function UploadArea(props: {
         <h2>Upload images</h2>
         <p>
           Drag images from the Finder onto this window, or choose them. They are copied into{" "}
-          <code>uploads/</code> in the project folder and listed under Ideas; the first one opens for editing.
-          PNG, JPEG, WebP, GIF and AVIF; export HEIC photos as JPEG first.
+          <code>uploads/</code> in the {appWords().folder} and listed under Ideas; the first one opens for
+          editing. PNG, JPEG, WebP, GIF and AVIF; export HEIC photos as JPEG first.
         </p>
         <div className="studio-hint-actions">
           <button

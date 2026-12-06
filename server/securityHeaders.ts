@@ -1,5 +1,5 @@
 // Response headers for every answer of the standalone server (server/standalone.ts) and the policy the
-// desktop shell sets on its pages (desktop/main.ts). The planner loads nothing from other origins and is
+// desktop shell sets on its pages (desktop/app.ts). The planner loads nothing from other origins and is
 // never framed, so the policy is "own origin only". Checked in CI by the OWASP ZAP baseline scan
 // (.github/workflows/security.yml, docs/adr/0027-ci-security-pipeline.md).
 import type { ServerResponse } from "node:http";

@@ -2,7 +2,9 @@
 // Draws the desktop app's icon at build time (docs/adr/0015-desktop-app.md), so no binary image is
 // committed: a 1024 × 1024 PNG with a rounded dark tile, a stylised forearm and two wrapping bands.
 // electron-builder turns it into the .icns. Output: dist-desktop/build/icon.png (git-ignored).
-// Usage: node scripts/desktop-icon.mjs [out.png]
+// `--stencil` draws Stencil Studio's icon instead (docs/adr/0031-stencil-studio.md): a sheet of paper
+// with a heart traced in stencil purple; default output dist-desktop/build-stencil/icon.png.
+// Usage: node scripts/desktop-icon.mjs [--stencil] [out.png]
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -89,7 +91,43 @@ function sample(x, y) {
   return [Math.round(26 + 14 * g), Math.round(24 + 12 * g), Math.round(32 + 16 * g)];
 }
 
-export function drawIcon(size = SIZE) {
+/** Inside the classic heart curve (x² + y² − 1)³ − x²y³ ≤ 0, in its own units (y up). */
+function inHeart(u, v) {
+  const q = u * u + v * v - 1;
+  return q * q * q - u * u * v * v * v <= 0;
+}
+
+const RING = Array.from({ length: 32 }, (_, i) => [
+  Math.cos((i * Math.PI) / 16),
+  Math.sin((i * Math.PI) / 16),
+]);
+
+/** Stencil Studio: a white sheet, slightly turned, with a heart outline in stencil purple. */
+function sampleStencil(x, y) {
+  if (!inRoundedSquare(x, y, 0.4023, 0.1807)) return null;
+  // The sheet: a rectangle turned by 6°.
+  const a = (-6 * Math.PI) / 180;
+  const dx = x - 0.5;
+  const dy = y - 0.52;
+  const sx = dx * Math.cos(a) - dy * Math.sin(a);
+  const sy = dx * Math.sin(a) + dy * Math.cos(a);
+  if (Math.abs(sx) < 0.25 && Math.abs(sy) < 0.31) {
+    // Heart in the sheet's frame; a point is on the line when it is inside and a point at the line's
+    // width away in some direction is outside, which gives an even line all round.
+    const scale = 0.155;
+    const at = (px, py) => inHeart(px / scale, -(py + 0.01) / scale);
+    const width = 0.022;
+    if (at(sx, sy) && RING.some(([cx, cy]) => !at(sx + width * cx, sy + width * cy))) return [91, 63, 209];
+    // Paper with a faint warm tone towards the bottom.
+    const t = (sy + 0.31) / 0.62;
+    return [Math.round(250 - 8 * t), Math.round(248 - 9 * t), Math.round(244 - 10 * t)];
+  }
+  const g = 1 - y;
+  return [Math.round(26 + 14 * g), Math.round(24 + 12 * g), Math.round(32 + 16 * g)];
+}
+
+export function drawIcon(size = SIZE, variant = "planner") {
+  const at = variant === "stencil" ? sampleStencil : sample;
   const px = new Uint8Array(size * size * 4);
   for (let py = 0; py < size; py++) {
     for (let pxi = 0; pxi < size; pxi++) {
@@ -99,7 +137,7 @@ export function drawIcon(size = SIZE) {
       let a = 0;
       for (let sy = 0; sy < SS; sy++) {
         for (let sx = 0; sx < SS; sx++) {
-          const c = sample((pxi + (sx + 0.5) / SS) / size, (py + (sy + 0.5) / SS) / size);
+          const c = at((pxi + (sx + 0.5) / SS) / size, (py + (sy + 0.5) / SS) / size);
           if (!c) continue;
           r += c[0];
           g += c[1];
@@ -120,8 +158,13 @@ export function drawIcon(size = SIZE) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const out = path.resolve(process.argv[2] ?? "dist-desktop/build/icon.png");
+  const args = process.argv.slice(2);
+  const stencil = args.includes("--stencil");
+  const given = args.find((a) => a !== "--stencil");
+  const out = path.resolve(
+    given ?? (stencil ? "dist-desktop/build-stencil/icon.png" : "dist-desktop/build/icon.png"),
+  );
   mkdirSync(path.dirname(out), { recursive: true });
-  writeFileSync(out, drawIcon());
+  writeFileSync(out, drawIcon(SIZE, stencil ? "stencil" : "planner"));
   console.log(`icon: ${path.relative(process.cwd(), out)}`);
 }

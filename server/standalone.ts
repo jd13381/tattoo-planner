@@ -14,6 +14,9 @@ import { createContext, readEnv } from "./context.ts";
 import { setSecurityHeaders } from "./securityHeaders.ts";
 
 export const DEFAULT_PORT = 4322;
+/** Stencil Studio's page in dist/ (docs/adr/0031-stencil-studio.md), served at `/` by its server. */
+export const STENCIL_PAGE = "stencil.html";
+export const STENCIL_DEFAULT_PORT = 4332;
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -30,8 +33,15 @@ const TYPES: Record<string, string> = {
   ".txt": "text/plain; charset=utf-8",
 };
 
-/** The file under `dist` for a request path; index.html for `/`. Null when it is missing or leaves dist. */
-export async function staticFile(dist: string, urlPath: string): Promise<string | null> {
+/**
+ * The file under `dist` for a request path; `index` (default index.html) for `/` and `/index.html`.
+ * Null when it is missing or leaves dist.
+ */
+export async function staticFile(
+  dist: string,
+  urlPath: string,
+  index = "index.html",
+): Promise<string | null> {
   let rel: string;
   try {
     rel = decodeURIComponent(urlPath.split("?")[0] ?? "/");
@@ -39,7 +49,7 @@ export async function staticFile(dist: string, urlPath: string): Promise<string 
     return null;
   }
   if (rel.includes("\0")) return null;
-  if (rel === "/" || rel === "") rel = "/index.html";
+  if (rel === "/" || rel === "" || rel === "/index.html") rel = `/${index}`;
   try {
     const root = await realpath(dist);
     const file = await realpath(path.join(root, ...rel.split("/").filter(Boolean)));
@@ -50,13 +60,13 @@ export async function staticFile(dist: string, urlPath: string): Promise<string 
   }
 }
 
-async function serveStatic(dist: string, req: IncomingMessage, res: ServerResponse) {
+async function serveStatic(dist: string, index: string, req: IncomingMessage, res: ServerResponse) {
   if (req.method !== "GET" && req.method !== "HEAD") {
     res.statusCode = 405;
     res.end();
     return;
   }
-  const file = await staticFile(dist, req.url ?? "/");
+  const file = await staticFile(dist, req.url ?? "/", index);
   if (!file) {
     res.statusCode = 404;
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
@@ -84,7 +94,13 @@ export function isLocalHost(host: string | undefined, port: number): boolean {
   return host === `127.0.0.1:${port}` || host === `localhost:${port}`;
 }
 
-export type StartOptions = { context: ApiContext; dist: string; port?: number };
+export type StartOptions = {
+  context: ApiContext;
+  dist: string;
+  port?: number;
+  /** The page served at `/`: index.html (the planner) or STENCIL_PAGE. */
+  index?: string;
+};
 
 export async function startServer(opts: StartOptions): Promise<{ url: string; close: () => Promise<void> }> {
   const api = createApi(opts.context);
@@ -102,7 +118,7 @@ export async function startServer(opts: StartOptions): Promise<{ url: string; cl
         res.end();
         return;
       }
-      serveStatic(opts.dist, req, res).catch(() => {
+      serveStatic(opts.dist, opts.index ?? "index.html", req, res).catch(() => {
         res.statusCode = 500;
         res.end();
       });
@@ -123,9 +139,13 @@ export async function startServer(opts: StartOptions): Promise<{ url: string; cl
 }
 
 /** The port from the command line or TATTOO_PORT; null when it is not a valid port. */
-export function parsePort(arg: string | undefined, env: string | undefined): number | null {
+export function parsePort(
+  arg: string | undefined,
+  env: string | undefined,
+  fallback = DEFAULT_PORT,
+): number | null {
   const raw = (arg ?? env ?? "").trim();
-  if (raw === "") return DEFAULT_PORT;
+  if (raw === "") return fallback;
   if (!/^\d+$/.test(raw)) return null;
   const n = Number(raw);
   return n <= 65535 ? n : null;
@@ -134,18 +154,24 @@ export function parsePort(arg: string | undefined, env: string | undefined): num
 async function main(): Promise<number> {
   const root = path.resolve(import.meta.dirname, "..");
   const env = readEnv(root);
-  const port = parsePort(process.argv[2], env.TATTOO_PORT);
+  // `--stencil` (npm run serve:stencil) serves Stencil Studio instead of the planner.
+  const args = process.argv.slice(2);
+  const stencil = args.includes("--stencil");
+  const portArg = args.find((a) => a !== "--stencil");
+  const port = parsePort(portArg, env.TATTOO_PORT, stencil ? STENCIL_DEFAULT_PORT : DEFAULT_PORT);
   if (port === null) {
     console.error("usage: npm run serve -- [port]   (0 = any free port)");
     return 2;
   }
   const dist = path.join(root, "dist");
-  if (!(await staticFile(dist, "/"))) {
-    console.error("error: dist/index.html not found; run `npm run build` first.");
+  const index = stencil ? STENCIL_PAGE : "index.html";
+  if (!(await staticFile(dist, "/", index))) {
+    console.error(`error: dist/${index} not found; run \`npm run build\` first.`);
     return 1;
   }
-  const { url, close } = await startServer({ context: createContext({ env, root }), dist, port });
-  console.log(`Tattoo Planner: ${url}`);
+  const context = createContext({ env, root, flavour: stencil ? "stencil" : "planner" });
+  const { url, close } = await startServer({ context, dist, port, index });
+  console.log(`${stencil ? "Stencil Studio" : "Tattoo Planner"}: ${url}`);
   const stop = () => void close().then(() => process.exit(0));
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
