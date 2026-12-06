@@ -1,6 +1,6 @@
 // electron-builder configuration of Stencil Studio (docs/adr/0031-stencil-studio.md): the planner's
 // configuration (desktop/electron-builder.config.mjs) with its own name, app id, icon, entry and DMG
-// names. `npm run dist:mac:stencil` builds one DMG per architecture into release/ (never committed).
+// names. `npm run dist:mac:stencil` builds one DMG per architecture into release/stencil/ (never committed).
 // Both apps ship the same files; the entry decides which one starts.
 import planner from "./electron-builder.config.mjs";
 
@@ -17,6 +17,8 @@ const config = {
   extraMetadata: { main: "dist-desktop/desktop/stencil.js", productName: NAME },
   directories: {
     ...planner.directories,
+    // Its own folder: electron-builder replaces release/mac*/ on every run.
+    output: "release/stencil",
     // Drawn by `node scripts/desktop-icon.mjs --stencil`; no binary image is committed.
     buildResources: "dist-desktop/build-stencil",
   },

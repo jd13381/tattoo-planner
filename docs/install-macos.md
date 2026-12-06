@@ -1,15 +1,20 @@
-# Install the Tattoo Planner on a Mac
+# Install the Tattoo Planner or Stencil Studio on a Mac
+
+Each release holds two apps built from the same code:
+
+- **Tattoo Planner**: the whole planner (3D body, layouts, existing tattoos, Image studio).
+- **Stencil Studio**: only the Image studio, for preparing stencils: bring an image in, clean it up with the built-in tools or GPT Image, export it as a PNG (mirrored if your printer needs it) or AirDrop it to your phone.
 
 Download the DMG for your Mac from the [latest release](https://github.com/jd13381/tattoo-planner/releases/latest):
 
-| Your Mac                                          | File                                 |
-| ------------------------------------------------- | ------------------------------------ |
-| Apple Silicon (M1 or newer; most Macs since 2021) | `Tattoo-Planner-<version>-arm64.dmg` |
-| Intel                                             | `Tattoo-Planner-<version>-x64.dmg`   |
+| Your Mac                                          | Tattoo Planner                       | Stencil Studio                       |
+| ------------------------------------------------- | ------------------------------------ | ------------------------------------ |
+| Apple Silicon (M1 or newer; most Macs since 2021) | `Tattoo-Planner-<version>-arm64.dmg` | `Stencil-Studio-<version>-arm64.dmg` |
+| Intel                                             | `Tattoo-Planner-<version>-x64.dmg`   | `Stencil-Studio-<version>-x64.dmg`   |
 
 Not sure? Apple menu → **About This Mac**: "Chip Apple M…" means Apple Silicon. macOS 12 or newer is needed.
 
-Open the DMG and drag **Tattoo Planner** into **Applications**.
+Open the DMG and drag the app into **Applications**. The steps below use Tattoo Planner as the example; they are the same for Stencil Studio.
 
 ## Why macOS blocks the app at first
 
@@ -18,7 +23,7 @@ The app is **not signed with an Apple Developer ID and not notarised by Apple**.
 This is the normal behaviour for unsigned open-source apps, not a sign that the file is damaged. You can check what you are running instead of trusting a signature:
 
 - The DMGs are built by GitHub Actions from this repository's source ([desktop.yml](https://github.com/jd13381/tattoo-planner/blob/main/.github/workflows/desktop.yml)); the release run's log shows every step.
-- `SHA256SUMS.txt` in the release lists the checksum of each DMG: `shasum -a 256 Tattoo-Planner-*.dmg` must print the same.
+- `SHA256SUMS.txt` in the release lists the checksum of each DMG: `shasum -a 256 *.dmg` must print the same.
 - Each DMG has a signed build provenance attestation that ties it to this repository and workflow: `gh attestation verify Tattoo-Planner-<version>-arm64.dmg --repo jd13381/tattoo-planner`. The same attestations are in the release as `Tattoo-Planner-<version>.intoto.jsonl`.
 
 ## Allow it once
@@ -49,3 +54,5 @@ Everything runs on your Mac: no account, no telemetry, no update check. The only
 ## Uninstall
 
 Drag **Tattoo Planner** from Applications to the Bin. Its settings live in `~/Library/Application Support/Tattoo Planner`; your project folders stay wherever you saved them.
+
+Stencil Studio keeps its settings and, unless you chose another folder in Settings → Library, its images in `~/Library/Application Support/Stencil Studio`. Copy the `Library` folder there first if you want to keep your images.

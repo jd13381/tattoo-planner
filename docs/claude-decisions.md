@@ -625,3 +625,11 @@ Jan decided the frame (one repository, two apps, one version, name, library in A
 - **History = sessions on disk, Stencil Studio only** (Jan chose option A). The planner keeps sessions in memory, because Jan's project is a Seafile folder and the working copies of every result would be synced. _Change:_ the `persist` argument of `editsHandler` in `server/api.ts`.
 - **Close removes the working folders of saved versions too** in Stencil Studio, so `.sessions/` does not grow; the saved images themselves are in the library.
 - **A run that was still going when the app quit is shown as failed** after the restart, with "Stopped when the app closed. Run it again." (no automatic re-run, which could cost money).
+
+## 2026-12-06: Stencil Studio, phase 3 (release, docs, smoke test)
+
+- **One release with four DMGs** under the shared tag `v<version>`, titled "Tattoo Planner and Stencil Studio <version>"; the install page (also the release text) explains both apps. _Alternative:_ separate releases per app (Jan chose one shared version).
+- **Stencil Studio is packed into `release/stencil/`** and its DMGs are moved next to the planner's, because electron-builder replaces `release/mac*/` on every run and would delete the planner's app before its signature check.
+- **The provenance file keeps its name** `Tattoo-Planner-<version>.intoto.jsonl` and now holds the attestations of all four DMGs.
+- **A Stencil Studio smoke test runs in the existing e2e job** (`npm run smoke:stencil`) instead of a new job, so the required check names stay as they are.
+- **README: a short "Just the studio: Stencil Studio" section** under the Image studio, without a screenshot for now (a screenshot would need the screenshot script to learn Stencil Studio; ADR 0026 allows only generated ones).

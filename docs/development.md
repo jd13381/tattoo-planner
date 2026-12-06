@@ -66,8 +66,9 @@ Stencil Studio (docs/adr/0031-stencil-studio.md) is the Image studio as an app o
 npm run dev:stencil       # http://127.0.0.1:4330
 npm run serve:stencil     # the built page on 127.0.0.1:4332 (run `npm run build` first)
 npm run desktop:stencil   # as the desktop app
-npm run dist:mac:stencil  # its DMGs in release/ (Stencil-Studio-<version>-<arch>.dmg)
+npm run dist:mac:stencil  # its DMGs in release/stencil/ (Stencil-Studio-<version>-<arch>.dmg)
 npm run dist:dir:stencil  # an unpacked app for the current platform (packaging check)
+npm run smoke:stencil     # end-to-end smoke test in Chromium (CI runs it in the e2e job)
 ```
 
 ## Cataloguing images from the command line
