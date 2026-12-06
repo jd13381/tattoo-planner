@@ -108,6 +108,8 @@ export type EditOverview = {
   jobs: EditJob[];
   /** Open editing sessions, oldest first. */
   sessions: EditSession[];
+  /** Sessions survive a restart (Stencil Studio, docs/adr/0031-stencil-studio.md). */
+  persistent?: boolean;
 };
 
 export type EditRequest = {

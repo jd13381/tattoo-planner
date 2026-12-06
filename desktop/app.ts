@@ -13,6 +13,7 @@ import {
   nativeTheme,
   safeStorage,
   session,
+  ShareMenu,
   shell,
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
@@ -20,12 +21,14 @@ import {
   type WebContents,
 } from "electron";
 import { existsSync } from "node:fs";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createContext, readEnv, type Flavour } from "../server/context.ts";
 import { startServer, staticFile, STENCIL_PAGE } from "../server/standalone.ts";
 import type { PickOptions } from "../src/desktop/bridge.ts";
 import { isTheme, type Theme } from "../src/ui/theme.ts";
 import { CHANNELS } from "./channels.ts";
+import { checkExportImage, writeShareFile } from "./exportFiles.ts";
 import { KeyStore, type SafeStorageLike } from "./keyStore.ts";
 import {
   ALLOWED_PERMISSIONS,
@@ -79,6 +82,11 @@ function systemSafeStorage(): SafeStorageLike {
   };
 }
 
+/** Where a shared image waits for the share menu; emptied on the next share and on quit. */
+function shareFolder(): string {
+  return path.join(app.getPath("temp"), `${APP_NAME} share`);
+}
+
 /** Every IPC call: only from the planner's own page, answered as `{ ok, value }` / `{ ok: false, message }`. */
 function handle(channel: string, fn: (...args: unknown[]) => unknown) {
   ipcMain.handle(channel, async (event: IpcMainInvokeEvent, ...args: unknown[]) => {
@@ -117,6 +125,29 @@ function registerIpc(keys: KeyStore) {
   handle(CHANNELS.getKeyStatus, () => keys.status());
   handle(CHANNELS.setOpenAIKey, (key) => keys.set(key));
   handle(CHANNELS.clearOpenAIKey, () => keys.clear());
+  // Export and share of a PNG the page made (docs/adr/0031-stencil-studio.md).
+  handle(CHANNELS.saveImage, async (raw) => {
+    const image = checkExportImage(raw);
+    const options = {
+      title: "Export image",
+      defaultPath: path.join(app.getPath("downloads"), image.name),
+      buttonLabel: "Export",
+      filters: [{ name: "PNG image", extensions: ["png"] }],
+    };
+    const result = mainWindow
+      ? await dialog.showSaveDialog(mainWindow, options)
+      : await dialog.showSaveDialog(options);
+    if (result.canceled || !result.filePath) return null;
+    const file = /\.png$/i.test(result.filePath) ? result.filePath : `${result.filePath}.png`;
+    await writeFile(file, image.data);
+    return file;
+  });
+  handle(CHANNELS.shareImage, async (raw) => {
+    if (process.platform !== "darwin") throw new Error("Sharing needs macOS.");
+    const image = checkExportImage(raw);
+    const file = await writeShareFile(shareFolder(), image);
+    new ShareMenu({ filePaths: [file] }).popup(mainWindow ? { window: mainWindow } : {});
+  });
   handle(CHANNELS.setTheme, async (next) => {
     if (!isTheme(next)) throw new Error("unknown theme");
     applyNativeTheme(next);
@@ -284,7 +315,9 @@ async function main(desktopApp: DesktopApp) {
     // Stop running edits and remove their working folders before the process ends.
     event.preventDefault();
     closing = true;
-    void server.close().finally(() => app.quit());
+    void Promise.allSettled([server.close(), rm(shareFolder(), { recursive: true, force: true })]).finally(
+      () => app.quit(),
+    );
   });
 }
 

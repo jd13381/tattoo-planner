@@ -9795,3 +9795,27 @@ button.ghost.active-star[aria-pressed="true"]:hover {
   color: var(--faint);
   font-size: var(--fs-xs);
 }
+
+/* Export menu of the Image studio (src/edits/ExportMenu.tsx, docs/adr/0031). */
+.export-menu {
+  display: grid;
+  gap: var(--s-2);
+  width: 280px;
+}
+
+.export-mirror {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-weight: 500;
+}
+
+.export-hint,
+.export-note {
+  margin: 0;
+}
+
+.export-actions {
+  display: flex;
+  gap: var(--s-2);
+}

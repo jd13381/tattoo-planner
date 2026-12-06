@@ -65,7 +65,8 @@ export function createApi(context: ApiContext): Api {
   const paths = () => context.projects.paths();
   const dir = async () => (await paths()).dir;
   // The settings object itself, not a copy of its key: the desktop app can set a key at runtime.
-  const edits = editsHandler(dir, context.settings);
+  // Stencil Studio keeps its editing sessions across restarts (docs/adr/0031-stencil-studio.md).
+  const edits = editsHandler(dir, context.settings, !!context.library);
   const trasher = context.trash ?? defaultTrasher();
   const pending = new PendingDeletes(trasher);
   const assets = assetsHandler({

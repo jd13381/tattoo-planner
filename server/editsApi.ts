@@ -67,6 +67,14 @@ import {
   buildBackgroundPrompt,
 } from "../src/edits/background.ts";
 import { seamlessPng } from "./backgrounds.ts";
+import {
+  readSnapshot,
+  removeOrphans,
+  restore,
+  workDir,
+  writeSnapshot,
+  type StoredJob,
+} from "./editsStore.ts";
 import { decodePng, encodeCompactPng } from "./png.ts";
 import {
   changesInput,
@@ -168,10 +176,108 @@ export class EditManager {
 
   private readonly dataDir: string | null;
   private readonly opts: EditOptions;
+  /**
+   * Sessions and their working folders live in `<project>/.sessions/` and survive a restart
+   * (Stencil Studio, server/editsStore.ts); otherwise in memory and os.tmpdir() (ADR 0010).
+   */
+  private readonly persist: boolean;
+  private loaded: Promise<void> | null = null;
+  private writing: Promise<void> = Promise.resolve();
+  private closed = false;
 
-  constructor(dataDir: string | null, opts: EditOptions) {
+  constructor(dataDir: string | null, opts: EditOptions, persist = false) {
     this.dataDir = dataDir;
     this.opts = opts;
+    this.persist = persist && dataDir !== null;
+  }
+
+  /** Where jobs get their working folders. */
+  private workRoot(): string {
+    return this.persist ? workDir(this.dataDir!) : os.tmpdir();
+  }
+
+  private async newWorkDir(prefix: string): Promise<string> {
+    const root = this.workRoot();
+    await mkdir(root, { recursive: true });
+    return mkdtemp(path.join(root, prefix));
+  }
+
+  /** Restores the stored sessions once, before the first request (persistent managers only). */
+  load(): Promise<void> {
+    this.loaded ??= this.persist ? this.restoreState() : Promise.resolve();
+    return this.loaded;
+  }
+
+  private async restoreState(): Promise<void> {
+    const dir = this.dataDir!;
+    const stored = await readSnapshot(dir);
+    const keep = new Set<string>();
+    if (stored) {
+      const state = restore(stored);
+      const work = workDir(dir);
+      for (const j of state.jobs) {
+        const folder = path.join(work, j.folder);
+        keep.add(j.folder);
+        this.jobs.set(j.info.id, {
+          info: j.info,
+          asset: j.asset,
+          dir: folder,
+          inputPath: j.input ? path.join(folder, j.input) : "",
+          refs: j.refs.map((r) => ({ ...r, path: path.join(folder, r.fileName) })),
+          ...(j.create ? { create: j.create } : {}),
+          ...(j.output ? { outputPath: path.join(folder, j.output) } : {}),
+          abort: new AbortController(),
+        });
+      }
+      for (const session of state.sessions) this.sessions.set(session.id, session);
+      for (const [id, src] of Object.entries(state.sources)) {
+        keep.add(src.folder);
+        this.pngSources.set(id, {
+          dir: path.join(work, src.folder),
+          path: path.join(work, src.folder, src.file),
+        });
+      }
+    }
+    await removeOrphans(dir, keep);
+    if (stored) this.persistSoon();
+  }
+
+  /** Writes the sessions after a change; writes run one after the other (persistent managers only). */
+  persistSoon(): Promise<void> {
+    if (!this.persist || this.closed) return this.writing;
+    this.writing = this.writing.then(
+      () => this.writeState(),
+      () => this.writeState(),
+    );
+    return this.writing;
+  }
+
+  private async writeState(): Promise<void> {
+    const dir = this.dataDir!;
+    const work = workDir(dir);
+    const rel = (p: string, folder: string) => path.relative(folder, p);
+    const jobs: StoredJob[] = [...this.jobs.values()]
+      .filter((j) => j.info.state !== "discarded" && path.dirname(j.dir) === work)
+      .map((j) => ({
+        info: j.info,
+        asset: j.asset,
+        folder: path.basename(j.dir),
+        input: j.inputPath ? rel(j.inputPath, j.dir) : "",
+        ...(j.outputPath ? { output: rel(j.outputPath, j.dir) } : {}),
+        refs: j.refs.map((r) => ({ fileName: r.fileName, mimeType: r.mimeType, prompt: r.prompt })),
+        ...(j.create ? { create: j.create } : {}),
+      }));
+    const sources = Object.fromEntries(
+      [...this.pngSources].map(([id, src]) => [
+        id,
+        { folder: path.basename(src.dir), file: path.basename(src.path) },
+      ]),
+    );
+    try {
+      await writeSnapshot(dir, { sessions: [...this.sessions.values()], jobs, sources });
+    } catch {
+      // The library may be gone (an unplugged drive); the next change tries again.
+    }
   }
 
   /** Null when the data folder is usable, else why not. */
@@ -207,12 +313,18 @@ export class EditManager {
       this.builtinAvailability(),
       this.generativeAvailability(),
     ]);
-    return { builtin, generative, jobs: this.list(), sessions: [...this.sessions.values()] };
+    return {
+      builtin,
+      generative,
+      jobs: this.list(),
+      sessions: [...this.sessions.values()],
+      persistent: this.persist,
+    };
   }
 
   private session(id: string): EditSession {
     const s = this.sessions.get(id);
-    if (!s) throw new HttpError(404, `no open session ${id} (sessions end when the planner closes)`);
+    if (!s) throw new HttpError(404, `no open session ${id}`);
     return s;
   }
 
@@ -302,7 +414,7 @@ export class EditManager {
     if (!info || !endsWithIend(png)) throw new HttpError(415, "the copy is not a complete PNG");
     if (info.width * info.height > MAX_OUTPUT_PIXELS)
       throw new HttpError(413, "the copy has too many pixels");
-    const dir = await mkdtemp(path.join(os.tmpdir(), "tattoo-source-"));
+    const dir = await this.newWorkDir("tattoo-source-");
     const file = path.join(dir, `${INPUT_BASENAME}.png`);
     await writeFile(file, png);
     await this.dropSource(session.id);
@@ -329,6 +441,12 @@ export class EditManager {
       (j) => j.info.session === session.id && j.info.state !== "kept" && j.info.state !== "discarded",
     );
     await Promise.all(own.map((j) => this.discard(j.info.id)));
+    if (this.persist) {
+      // Saved versions are in the library now; their working folders would otherwise stay on disk.
+      const kept = [...this.jobs.values()].filter((j) => j.info.session === session.id);
+      for (const j of kept) this.jobs.delete(j.info.id);
+      await Promise.all(kept.map((j) => rm(j.dir, { recursive: true, force: true })));
+    }
     return { closed: session.id };
   }
 
@@ -431,7 +549,7 @@ export class EditManager {
       if ((await stat(source)).size > MAX_OPENAI_INPUT_BYTES)
         throw new HttpError(413, "the image is larger than 50 MB, which GPT Image does not take");
     }
-    const dir = await mkdtemp(path.join(os.tmpdir(), "tattoo-edit-"));
+    const dir = await this.newWorkDir("tattoo-edit-");
     const inputFile = `${INPUT_BASENAME}${ext}`;
     const inputPath = source ? path.join(dir, inputFile) : "";
     if (source) await copyFile(source, inputPath);
@@ -562,7 +680,7 @@ export class EditManager {
         ? await this.sourceOf(run.jobId, undefined)
         : await this.sourceOf(undefined, run.assetId);
 
-    const dir = await mkdtemp(path.join(os.tmpdir(), "tattoo-edit-"));
+    const dir = await this.newWorkDir("tattoo-edit-");
     const inputPath = path.join(dir, `${INPUT_BASENAME}${path.extname(from.path!).toLowerCase() || ".png"}`);
     const outputPath = path.join(dir, OUTPUT_FILE);
     try {
@@ -817,6 +935,7 @@ export class EditManager {
     } finally {
       clearTimeout(timer);
       info.finishedAt = new Date().toISOString();
+      void this.persistSoon();
     }
   }
 
@@ -918,8 +1037,18 @@ export class EditManager {
     return job.info;
   }
 
-  /** Stops every job and removes the working folders (dev server shutdown). */
+  /**
+   * Stops every job and removes the working folders (dev server shutdown). A persistent manager keeps
+   * its sessions on disk instead; running jobs are stored as failed (restore() in editsStore.ts).
+   */
   async close(): Promise<void> {
+    if (this.persist) {
+      for (const j of this.jobs.values()) if (j.info.state === "running") j.abort.abort();
+      await this.loaded;
+      await this.persistSoon();
+      this.closed = true;
+      return;
+    }
     this.sessions.clear();
     await Promise.all([...this.pngSources.keys()].map((id) => this.dropSource(id)));
     await Promise.all(
@@ -1022,20 +1151,27 @@ export function editOptionsFromEnv(env: EditEnv): EditOptions {
  * The Image studio API for the open project. Sessions and jobs belong to one project folder: when
  * the project changes, the old manager stops its jobs and removes their working folders.
  */
-export function editsHandler(dir: () => Promise<string | null>, opts: EditOptions) {
+export function editsHandler(
+  dir: () => Promise<string | null>,
+  opts: EditOptions,
+  /** Keep sessions in the project's .sessions/ across restarts (Stencil Studio, docs/adr/0031). */
+  persist = false,
+) {
   let current: { dir: string | null; manager: EditManager } | null = null;
   const managerFor = (folder: string | null): EditManager => {
     if (current && current.dir === folder) return current.manager;
     if (current) void current.manager.close();
-    current = { dir: folder, manager: new EditManager(folder, opts) };
+    current = { dir: folder, manager: new EditManager(folder, opts, persist) };
     return current.manager;
   };
   const handle: Handler = async (req, res, url) => {
     try {
       const manager = managerFor(await dir());
+      await manager.load();
       // handleEditRequest reads the sub-path from req.url, as Connect passed it before.
       req.url = url;
       await handleEditRequest(manager, req, res);
+      if (req.method === "POST") await manager.persistSoon();
     } catch (e) {
       sendError(res, e, 500);
     }

@@ -1,14 +1,16 @@
 // Stencil Studio (docs/adr/0031-stencil-studio.md): its settings folder, the library it creates by
 // itself, the reduced API and its own page at `/`.
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { checkExportImage, writeShareFile } from "../desktop/exportFiles.ts";
 import { createContext } from "../server/context.ts";
 import { ensureLibraryAt, stencilHome } from "../server/library.ts";
 import { inspectFolder } from "../server/project/folder.ts";
 import { startServer, STENCIL_PAGE } from "../server/standalone.ts";
 import { appWords } from "../src/appFlavour.ts";
+import { exportFileName, safeExportName } from "../src/edits/exportImage.ts";
 import { parseStencilRoute, stencilRouteHash } from "../src/stencil/routes.ts";
 
 describe("stencilHome", () => {
@@ -153,5 +155,35 @@ describe("Stencil Studio routes and words", () => {
   it("names the app and its folder", () => {
     expect(appWords("stencil")).toMatchObject({ name: "Stencil Studio", folder: "library" });
     expect(appWords("planner")).toMatchObject({ app: "the planner", folder: "project folder" });
+  });
+});
+
+describe("export", () => {
+  it("makes safe PNG file names", () => {
+    expect(exportFileName("rose-edit-2", false)).toBe("rose-edit-2.png");
+    expect(exportFileName("rose.jpg", true)).toBe("rose-mirrored.png");
+    expect(exportFileName("../a/b:c", false)).toBe("a-b-c.png");
+    expect(exportFileName("  ", false)).toBe("image.png");
+    expect(safeExportName("rose version 2.png")).toBe("rose version 2.png");
+    expect(safeExportName("../x.png")).toBeNull();
+    expect(safeExportName("x.jpg")).toBeNull();
+  });
+
+  it("accepts only a plain name and real PNG bytes in the desktop app", async () => {
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
+    expect(checkExportImage({ name: "a.png", data: pngBytes }).name).toBe("a.png");
+    expect(() => checkExportImage({ name: "a/b.png", data: pngBytes })).toThrow(/file name/);
+    expect(() => checkExportImage({ name: "a.png", data: new Uint8Array(20) })).toThrow(/PNG/);
+    expect(() => checkExportImage({ name: "a.png", data: "x" })).toThrow(/data/);
+    const dir = await mkdtemp(path.join(os.tmpdir(), "stencil-share-"));
+    try {
+      const root = path.join(dir, "share");
+      await writeShareFile(root, { name: "old.png", data: pngBytes });
+      const file = await writeShareFile(root, { name: "new.png", data: pngBytes });
+      expect(file).toBe(path.join(root, "new.png"));
+      expect(await readdir(root)).toEqual(["new.png"]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
