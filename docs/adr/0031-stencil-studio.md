@@ -25,7 +25,7 @@
 ### Desktop
 
 - `desktop/app.ts` holds the whole main process as `runDesktopApp(app)`; `desktop/main.ts` (package.json `main`) passes `PLANNER_APP`, `desktop/stencil.ts` passes `STENCIL_APP` (name, which is also the `userData` folder, server flavour and page). Window security, CSP, fuses and IPC are the same for both.
-- `desktop/electron-builder.stencil.config.mjs` extends the planner's configuration: app id `dev.tattooplanner.stencil`, product name "Stencil Studio", `extraMetadata.main` → `dist-desktop/desktop/stencil.js`, DMGs `Stencil-Studio-<version>-<arch>.dmg`, no sample project. Both apps pack the same files.
+- `desktop/electron-builder.stencil.config.mjs` extends the planner's configuration: app id `dev.tattooplanner.stencil`, product name "Stencil Studio", `extraMetadata.main` → `dist-desktop/desktop/stencil.js`, DMGs `Stencil-Studio-<version>-<arch>.dmg` in `release/stencil/`, no sample project. Both apps pack the same files.
 - Icon drawn at build time like the planner's (`scripts/desktop-icon.mjs --stencil`): a sheet of paper with a heart traced in stencil purple; no image is committed.
 
 ### Export and Share

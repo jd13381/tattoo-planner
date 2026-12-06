@@ -1,9 +1,10 @@
-# Builds the macOS desktop app (docs/adr/0015-desktop-app.md, docs/adr/0028-unsigned-dmg-release.md):
-# one DMG per architecture, uploaded as a workflow artifact with SHA-256 checksums. Never committed.
+# Builds the macOS desktop apps (docs/adr/0015-desktop-app.md, docs/adr/0028-unsigned-dmg-release.md):
+# Tattoo Planner and Stencil Studio (docs/adr/0031-stencil-studio.md), one DMG per app and architecture,
+# uploaded as a workflow artifact with SHA-256 checksums. Never committed.
 #
 # Releasing: Actions → Desktop → Run workflow on main with "release" ticked. The version comes from
-# package.json; the run creates the tag v<version> and a GitHub Release with the DMGs, the checksums
-# and docs/install-macos.md as its text. A pushed tag v* does the same.
+# package.json (shared by both apps); the run creates the tag v<version> and a GitHub Release with the
+# four DMGs, the checksums and docs/install-macos.md as its text. A pushed tag v* does the same.
 #
 # Signing and notarisation switch on only when the secrets exist (roadmap §7, open point 1):
 #   CSC_LINK, CSC_KEY_PASSWORD                            Developer ID certificate (.p12, base64)
@@ -76,16 +77,21 @@ jobs:
             echo "::notice::No notarisation credentials: the app is not notarised."
           fi
           npm run dist:mac
+          # Stencil Studio from the same build of the page and the shell (dist/, dist-desktop/), into
+          # release/stencil/ so its mac*/ folders do not replace the planner's; the DMGs join the others.
+          npx --no-install electron-builder --mac --config desktop/electron-builder.stencil.config.mjs --publish never
+          mv release/stencil/*.dmg release/
       - name: Check the DMGs and the app signature
         run: |
           set -euo pipefail
           for dmg in release/*.dmg; do
             hdiutil verify "$dmg"
           done
-          for app in release/mac*/"Tattoo Planner.app"; do
+          for app in release/mac*/"Tattoo Planner.app" release/stencil/mac*/"Stencil Studio.app"; do
             codesign --verify --deep --strict --verbose=2 "$app"
             codesign -dv "$app" 2>&1 | grep -E '^(Identifier|Signature|Authority|TeamIdentifier)=' || true
           done
+          test "$(find release -maxdepth 1 -name '*.dmg' | wc -l)" -eq 4
           (cd release && shasum -a 256 ./*.dmg | sed 's# \./# #' > SHA256SUMS.txt && cat SHA256SUMS.txt)
       - name: Build provenance attestation
         # Attestations need a public repository (or GitHub Enterprise); a private build skips it.
@@ -130,7 +136,7 @@ jobs:
             gh release upload "$tag" release/*.dmg release/SHA256SUMS.txt --clobber
           else
             gh release create "$tag" release/*.dmg release/SHA256SUMS.txt \
-              --target "${GITHUB_SHA}" --title "Tattoo Planner ${VERSION}" --notes-file docs/install-macos.md --latest
+              --target "${GITHUB_SHA}" --title "Tattoo Planner and Stencil Studio ${VERSION}" --notes-file docs/install-macos.md --latest
           fi
       - name: Attach the provenance to the release
         env:
