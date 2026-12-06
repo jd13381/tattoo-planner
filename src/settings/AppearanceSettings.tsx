@@ -1,6 +1,7 @@
 // Settings → Appearance: the colour theme (docs/adr/0021-light-theme.md), as three preview cards.
 // Same behaviour as ThemeControl (a radio group, arrow keys move and choose) on the same store.
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { appFlavour } from "../appFlavour.ts";
 import { THEMES, type Theme } from "../ui/theme.ts";
 import { useTheme } from "../ui/useTheme.ts";
 import { PageFrame } from "./PageFrame.tsx";
@@ -53,7 +54,11 @@ export function AppearanceSettings() {
   return (
     <PageFrame
       title="Appearance"
-      description="Pick a theme for the planner. The sleeve, the canvases and the handout look the same in every theme."
+      description={
+        appFlavour() === "stencil"
+          ? "Pick a theme for Stencil Studio. The images look the same in every theme."
+          : "Pick a theme for the planner. The sleeve, the canvases and the handout look the same in every theme."
+      }
     >
       <div ref={group} className="pg-theme-grid" role="radiogroup" aria-label="Theme">
         {THEMES.map((t) => {

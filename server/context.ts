@@ -6,6 +6,7 @@ import path from "node:path";
 import { parseEnv } from "node:util";
 import type { ApiContext } from "./api.ts";
 import { resolveDataDir } from "./dataDir.ts";
+import { defaultLibraryDir, Library, stencilHome } from "./library.ts";
 import { SAMPLE_FOLDER } from "./project/sample.ts";
 import { ProjectStore } from "./project/store.ts";
 import { userConfigFile } from "./project/userConfig.ts";
@@ -19,7 +20,12 @@ export function readEnv(root: string, shell: Env = process.env): Env {
   return { ...fromFile, ...shell };
 }
 
+/** Which app the server runs for: the planner, or Stencil Studio (docs/adr/0031-stencil-studio.md). */
+export type Flavour = "planner" | "stencil";
+
 export type ContextOptions = {
+  /** Default "planner". */
+  flavour?: Flavour;
   env: Env;
   /** The app folder (the git checkout): relative TATTOO_DATA_DIR values and the legacy config/. */
   root: string;
@@ -34,7 +40,49 @@ export type ContextOptions = {
   trashItem?: (file: string) => Promise<void>;
 };
 
-export function createContext({
+export function createContext(opts: ContextOptions): ApiContext {
+  return opts.flavour === "stencil" ? stencilContext(opts) : plannerContext(opts);
+}
+
+/**
+ * Stencil Studio: no TATTOO_DATA_DIR, no sample, no legacy config/; one library in the app's own
+ * settings folder, which also holds config.json and, outside the desktop app, the saved key.
+ */
+function stencilContext({
+  env,
+  home = os.homedir(),
+  configFile,
+  openaiKey,
+  trashItem,
+}: ContextOptions): ApiContext {
+  const appHome = stencilHome(env, home);
+  const config = configFile ?? path.join(appHome, "config.json");
+  const projects = new ProjectStore({
+    envDir: null,
+    configFile: config,
+    home,
+    legacyConfigDir: null,
+    sampleDir: null,
+  });
+  const settings = settingsFromEnv(env, openaiKey, {
+    file: openaiKey ? null : path.join(path.dirname(config), SAVED_KEY_FILE),
+    configFile: config,
+  });
+  return {
+    projects,
+    home,
+    settings,
+    trash: trashItem ? systemTrasher(trashItem) : defaultTrasher(process.platform, home),
+    library: new Library({
+      store: projects,
+      configFile: config,
+      defaultDir: defaultLibraryDir(path.dirname(config)),
+      home,
+    }),
+  };
+}
+
+function plannerContext({
   env,
   root,
   home = os.homedir(),

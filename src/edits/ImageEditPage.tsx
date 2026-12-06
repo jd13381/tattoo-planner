@@ -22,6 +22,7 @@ import {
   type BuiltinParams,
 } from "./builtin.ts";
 import { useResolvedTheme } from "../ui/useTheme.ts";
+import { appFlavour, appWords } from "../appFlavour.ts";
 import { showInStudio } from "./edit.ts";
 import { browse, cleared } from "./studioList.ts";
 import { dragHasFiles, StudioBrowser, UploadArea, useStudioView } from "./StudioBrowser.tsx";
@@ -105,7 +106,9 @@ function useEditOverview(): { overview: EditOverview | null; error: string | nul
         },
         (e: unknown) =>
           !cancelled &&
-          setError(`Cannot reach the planner's edit service (${String(e)}). Restart the planner.`),
+          setError(
+            `Cannot reach ${appWords().app}'s edit service (${String(e)}). Restart ${appWords().app}.`,
+          ),
       );
     void load();
     const timer = running ? setInterval(() => void load(), 1500) : undefined;
@@ -145,6 +148,8 @@ function useBackdrop(): [Backdrop, (b: Backdrop) => void] {
 
 /** `active`: the tab is shown; the page stays mounted while hidden, so its keys are off then. */
 export function ImageEditPage({ active = true }: { active?: boolean }) {
+  const stencil = appFlavour() === "stencil";
+  const words = appWords();
   const { listing, reload, rescan, scanNote } = useAssetListing();
   const { overview, error: serviceError, refresh } = useEditOverview();
   // Coming back to the tab: fetch the jobs again (they may have finished while it was hidden), and
@@ -549,15 +554,15 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
           <p>
             {listing.status === "unset" ? (
               <>
-                Reference images live in the project folder, and none is open yet. Once it is, pick an image
-                here and touch it up with the built-in tools, or let GPT Image redraw it.
+                Images live in the {words.folder}, and none is open yet. Once it is, pick an image here and
+                touch it up with the built-in tools, or let GPT Image redraw it.
               </>
             ) : (
               listing.message
             )}
           </p>
-          <a className="button primary" href="#settings/project">
-            Open a project
+          <a className="button primary" href={stencil ? "#settings/library" : "#settings/project"}>
+            {stencil ? "Choose the library" : "Open a project"}
           </a>
         </section>
       </div>
@@ -593,7 +598,7 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
     browser = (
       <div className="studio-assets-empty">
         <p className="muted small">
-          No images yet. Upload some, or copy them into the project folder, then click Reload.
+          No images yet. Upload some, or copy them into the {words.folder}, then click Reload.
         </p>
       </div>
     );
@@ -655,16 +660,18 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
               >
                 Create a new image
               </button>
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => {
-                  setTileable(true);
-                  switchMode("create");
-                }}
-              >
-                Make a background tile
-              </button>
+              {!stencil && (
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => {
+                    setTileable(true);
+                    switchMode("create");
+                  }}
+                >
+                  Make a background tile
+                </button>
+              )}
             </div>
           </section>
         </div>
@@ -952,7 +959,7 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
             type="button"
             className="ghost small-button"
             onClick={reload}
-            title="Look for new images in the project folder, then re-read manifest.yaml"
+            title={`Look for new images in the ${words.folder}, then re-read manifest.yaml`}
           >
             Reload
           </button>
@@ -1107,7 +1114,7 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
                   <kbd className="kbd">Esc</kbd> back
                 </>
               ) : session ? (
-                "Unsaved versions are lost when the planner closes"
+                `Unsaved versions are lost when ${words.app} closes`
               ) : (
                 ""
               )}
@@ -1123,7 +1130,10 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
               [
                 ["edit", false, "Edit", "Change an existing image"],
                 ["create", false, "Create new", "A new image from a description"],
-                ["create", true, "Background", "A seamless tile for background layers"],
+                // Tiles for the planner's background layers; Stencil Studio has no body to put them on.
+                ...(stencil
+                  ? []
+                  : ([["create", true, "Background", "A seamless tile for background layers"]] as const)),
               ] as const
             ).map(([m, t, label, title]) => {
               const on = !uploadMode && mode === m && (m === "edit" || tileable === t);
@@ -1160,9 +1170,9 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
           {uploadMode ? (
             <InspectorSection title="Upload">
               <p className="small muted">
-                Each image is copied into <code>uploads/</code> in the project folder and catalogued, so it
+                Each image is copied into <code>uploads/</code> in the {words.folder} and catalogued, so it
                 appears in every image list. Nothing leaves this computer. You can also drop images onto the
-                Image studio in any mode.
+                studio in any mode.
               </p>
             </InspectorSection>
           ) : (

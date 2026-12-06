@@ -601,3 +601,17 @@ Jan asked for four changes and for Claude to build, test and merge them alone. D
 - **Upload is a fourth mode** in the studio's mode switch, and a drop on the studio uploads in every mode. Uploads are ideas (shared library), listed under Ideas; the first one opens for editing. _Alternative:_ a button in the image list only.
 - **Hide/Show per thumbnail** uses the Assets tab's hide, so a hidden image is hidden in every picker, not only in the studio.
 - **Stencil prompt wording** (black outlines, no shading or fills of grey, opaque white) is Claude's; the artist still draws the real stencil. _Change:_ `STENCIL_INSTRUCTION` in `src/edits/types.ts`.
+
+## 2026-12-06: Stencil Studio, phase 1
+
+Jan decided the frame (one repository, two apps, one version, name, library in Application Support and changeable, PNG export with mirroring and sharing, English UI, own key) and asked Claude to decide the rest alone. Details in ADR 0031.
+
+- **Two flavours from one build, chosen by the page**: a second HTML entry (`stencil.html`) instead of a second Vite build or npm workspaces. _Alternative:_ workspaces with a shared package. _Change:_ `vite.config.ts`, `src/stencil/`.
+- **The library is an ordinary project folder** (`project.yaml` + `manifest.yaml`) that the app opens through the planner's `ProjectStore`, so scan, provenance and sessions need no second implementation. `project.yaml` gets `body: female` because the schema requires a body; Stencil Studio never shows it. _Change:_ `server/library.ts`.
+- **The library sits in `Library/` inside the app's settings folder** (`~/Library/Application Support/Stencil Studio/Library`), shared by `npm run dev:stencil` and the installed app. _Alternative:_ `~/Pictures/Stencil Studio` (visible in the Finder; Jan preferred Application Support for a fire-and-forget app).
+- **Choosing another folder does not move the images**; an empty folder starts a new library, an existing library opens, a folder with other files is refused, and the page says how to take images along (copy the folder first). "Back to the default" returns to the built-in library. _Alternative:_ move or copy the library (cross-volume copies, half-finished states).
+- **A library that went missing is reported, not replaced**, with buttons for the default library or another folder. _Alternative:_ silently fall back to the default (images would seem lost).
+- **Stencil Studio's server leaves out layouts, projections, exports and data files**, and `/api/project` answers only status and folder browsing. _Alternative:_ the full API (more surface for nothing).
+- **The Background mode is hidden**; Edit, Create new and Upload stay. The image list keeps its sections (uploads are listed under "Ideas", as in the planner). _Alternative:_ rename "Ideas" to "Uploads" for Stencil Studio only.
+- **Brand colour: stencil purple (#5b3fd1)** for the mark in the top bar, the splash and the app icon (a sheet of paper with a heart outline), so the two apps are easy to tell apart in the Dock. _Change:_ `scripts/desktop-icon.mjs --stencil`, `src/styles.css`, `stencil.html`.
+- **Linux executable `stencil-studio`** for the packaging check; only macOS DMGs are released.

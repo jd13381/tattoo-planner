@@ -1727,6 +1727,13 @@ th.cat-open::before {
     var(--elev-1);
 }
 
+/* Stencil Studio's mark: the same tile with a stroke in stencil purple (docs/adr/0031). */
+html[data-app="stencil"] .brand-mark::before {
+  background:
+    linear-gradient(#5b3fd1, #5b3fd1) center / 2.5px 12px no-repeat,
+    linear-gradient(135deg, var(--brand-tile-a), var(--brand-tile-b));
+}
+
 .brand {
   flex: none;
   font-size: 12.5px;

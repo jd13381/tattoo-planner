@@ -58,6 +58,18 @@ Without a Developer ID certificate the app is ad-hoc signed and not notarised. S
 
 `npm run dist:dir` packs an unpacked app for the current platform into `release/` (a quick packaging check, also on Linux).
 
+## Stencil Studio
+
+Stencil Studio (docs/adr/0031-stencil-studio.md) is the Image studio as an app of its own, built from the same code. Its images live in a **library** it creates by itself in its settings folder (`~/Library/Application Support/Stencil Studio/Library` on macOS, `~/.config/stencil-studio/Library` on Linux; `TATTOO_STENCIL_HOME` moves the whole settings folder). It never reads `TATTOO_DATA_DIR` or the planner's settings.
+
+```sh
+npm run dev:stencil       # http://127.0.0.1:4330
+npm run serve:stencil     # the built page on 127.0.0.1:4332 (run `npm run build` first)
+npm run desktop:stencil   # as the desktop app
+npm run dist:mac:stencil  # its DMGs in release/ (Stencil-Studio-<version>-<arch>.dmg)
+npm run dist:dir:stencil  # an unpacked app for the current platform (packaging check)
+```
+
 ## Cataloguing images from the command line
 
 ```sh
@@ -99,22 +111,23 @@ The planner's server (`server/`, mounted by `npm run dev` and `npm run serve`) r
 
 ## Commands and code layout
 
-| Command                       | What it does                                                                                                                       |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`                 | Vite dev server with the planner's API (`server/`)                                                                                 |
-| `npm test`                    | Vitest unit tests                                                                                                                  |
-| `npm run lint`                | ESLint and Prettier check                                                                                                          |
-| `npm run format`              | Prettier write                                                                                                                     |
-| `npm run typecheck`           | TypeScript project build check                                                                                                     |
-| `npm run build`               | Static production bundle in `dist/`                                                                                                |
-| `npm run serve -- [port]`     | serves `dist/` plus the API on 127.0.0.1 without Vite (run `npm run build` first)                                                  |
-| `npm run migrate -- <folder>` | moves the repo's `config/` into a project folder (see [Older data folders](#older-data-folders-and-npm-run-migrate-jans-workflow)) |
-| `npm run screenshots`         | the README screenshots in `docs/screenshots/` (see [README screenshots](#readme-screenshots))                                      |
-| `npm run check`               | lint, typecheck, tests and the binary guard over all files                                                                         |
-| `npm run desktop`             | builds the page and the desktop shell, then starts the Electron app                                                                |
-| `npm run desktop:build`       | compiles `desktop/` and the server into `dist-desktop/` and draws the app icon                                                     |
-| `npm run dist:mac`            | the macOS DMGs in `release/` (see [Desktop app from a checkout](#desktop-app-from-a-checkout))                                     |
-| `npm run dist:dir`            | an unpacked app for the current platform in `release/` (packaging check)                                                           |
+| Command                                                                                           | What it does                                                                                                                       |
+| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                                                                                     | Vite dev server with the planner's API (`server/`)                                                                                 |
+| `npm test`                                                                                        | Vitest unit tests                                                                                                                  |
+| `npm run lint`                                                                                    | ESLint and Prettier check                                                                                                          |
+| `npm run format`                                                                                  | Prettier write                                                                                                                     |
+| `npm run typecheck`                                                                               | TypeScript project build check                                                                                                     |
+| `npm run build`                                                                                   | Static production bundle in `dist/`                                                                                                |
+| `npm run serve -- [port]`                                                                         | serves `dist/` plus the API on 127.0.0.1 without Vite (run `npm run build` first)                                                  |
+| `npm run migrate -- <folder>`                                                                     | moves the repo's `config/` into a project folder (see [Older data folders](#older-data-folders-and-npm-run-migrate-jans-workflow)) |
+| `npm run screenshots`                                                                             | the README screenshots in `docs/screenshots/` (see [README screenshots](#readme-screenshots))                                      |
+| `npm run check`                                                                                   | lint, typecheck, tests and the binary guard over all files                                                                         |
+| `npm run desktop`                                                                                 | builds the page and the desktop shell, then starts the Electron app                                                                |
+| `npm run desktop:build`                                                                           | compiles `desktop/` and the server into `dist-desktop/` and draws the app icon                                                     |
+| `npm run dist:mac`                                                                                | the macOS DMGs in `release/` (see [Desktop app from a checkout](#desktop-app-from-a-checkout))                                     |
+| `npm run dist:dir`                                                                                | an unpacked app for the current platform in `release/` (packaging check)                                                           |
+| `npm run dev:stencil`, `serve:stencil`, `desktop:stencil`, `dist:mac:stencil`, `dist:dir:stencil` | the same for Stencil Studio (see [Stencil Studio](#stencil-studio))                                                                |
 
 `npm run serve` takes the port from its argument or `TATTOO_PORT` (default 4322; `0` picks a free one) and prints the URL; the desktop shell reuses `startServer()` from `server/standalone.ts`.
 

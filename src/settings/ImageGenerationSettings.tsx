@@ -4,6 +4,7 @@
 // from a checkout (kept by the server in a 0600 file; .env is never changed). The page sends a key
 // only to save or test it and never reads one back: it sees a masked hint.
 import { useCallback, useEffect, useState } from "react";
+import { appWords } from "../appFlavour.ts";
 import { desktopBridge, type KeyStatus } from "../desktop/bridge.ts";
 import {
   isKeyBroken,
@@ -167,7 +168,7 @@ export function ImageGenerationSettings() {
           Images and your instruction go to OpenAI only when you run a generative edit (a few cents each). The
           key goes only to OpenAI, with those requests and the key check.{" "}
           <a href={PRIVACY_URL} target="_blank" rel="noreferrer">
-            What the planner sends, and where
+            What {appWords().app} sends, and where
           </a>
         </span>
       </p>
@@ -179,7 +180,7 @@ export function ImageGenerationSettings() {
         </div>
         <p className="df-panel-note">
           {loadFailed
-            ? "The planner’s local server did not answer."
+            ? `${appWords().App}’s local server did not answer.`
             : !overview
               ? "Checking…"
               : active
@@ -229,7 +230,7 @@ export function ImageGenerationSettings() {
         )}
         {!desktop && overview && !overview.canSave && (
           <p className="df-panel-note">
-            This planner cannot save a key itself; set <code>TATTOO_OPENAI_API_KEY</code> in its{" "}
+            {appWords().App} cannot save a key itself here; set <code>TATTOO_OPENAI_API_KEY</code> in its{" "}
             <code>.env</code> and restart it.
           </p>
         )}
@@ -265,10 +266,10 @@ export function ImageGenerationSettings() {
             disabled={!overview || busy !== null}
             onChange={(e) => void toggleStartup(e.target.checked)}
           />
-          Check the key when the planner starts
+          Check the key when {appWords().app} starts
         </label>
         <p className="df-panel-note">
-          Once per start, the planner asks OpenAI whether the key can use{" "}
+          Once per start, {appWords().app} asks OpenAI whether the key can use{" "}
           {overview?.model ?? "the image model"} (one small request, no images, no cost) and warns you if it
           no longer works. Off: nothing is sent until you run a generative edit or press{" "}
           <strong>Test key</strong>.
@@ -292,7 +293,7 @@ function PrecedenceNote({ overview, desktop }: { overview: KeyOverview; desktop:
   if (desktop || overview.canSave)
     return (
       <p className="df-panel-note faint">
-        A key entered here takes precedence over the one {keySourceLabel(env.source)}; the planner never
+        A key entered here takes precedence over the one {keySourceLabel(env.source)}; {appWords().app} never
         changes <code>.env</code>.
       </p>
     );
