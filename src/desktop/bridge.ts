@@ -30,7 +30,18 @@ export type TattooDesktop = {
   initialTheme?: Theme;
   /** Stores the theme choice and repaints the native window background to match. */
   setTheme?: (theme: Theme) => Promise<void>;
+  /**
+   * A native Save dialog for a PNG (docs/adr/0031-stencil-studio.md); resolves to the written path, or
+   * null when cancelled. `name` is the suggested file name (safeExportName), `data` the PNG bytes.
+   */
+  saveImage?: (image: ExportImage) => Promise<string | null>;
+  /** Opens the system share menu (AirDrop, Messages, …) for a PNG; only where `canShare`. */
+  shareImage?: (image: ExportImage) => Promise<void>;
+  /** The system has a share menu the app can open (macOS). */
+  canShare?: boolean;
 };
+
+export type ExportImage = { name: string; data: Uint8Array };
 
 declare global {
   interface Window {

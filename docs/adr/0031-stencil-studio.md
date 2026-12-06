@@ -28,6 +28,19 @@
 - `desktop/electron-builder.stencil.config.mjs` extends the planner's configuration: app id `dev.tattooplanner.stencil`, product name "Stencil Studio", `extraMetadata.main` → `dist-desktop/desktop/stencil.js`, DMGs `Stencil-Studio-<version>-<arch>.dmg`, no sample project. Both apps pack the same files.
 - Icon drawn at build time like the planner's (`scripts/desktop-icon.mjs --stencil`): a sheet of paper with a heart traced in stencil purple; no image is committed.
 
+### Export and Share
+
+- An **Export** menu in the studio's top bar, in both apps, for the image on view: the result shown large, else the version on view in a session, else the picked image. Always a PNG (decoded and re-encoded in the page, so a JPEG upload exports as PNG), optionally **mirrored left to right** for stencil printers (`flipHorizontal`, remembered in the browser). The image in the library is never changed.
+- **Desktop app:** **Save as PNG…** opens a native Save dialog (default folder Downloads); **Share…** (macOS) opens the system share menu (AirDrop, Messages, Mail, …) through Electron's `ShareMenu`, for a copy written to `<temp>/<app name> share/` (emptied on the next share and on quit). The main process accepts only a plain `.png` file name and bytes that start with the PNG signature, at most 200 MB (`desktop/exportFiles.ts`).
+- **Browser:** **Download PNG**, and **Share…** where the browser can share files (Web Share API).
+
+### History: sessions that survive a restart
+
+- Stencil Studio's editing sessions (ADR 0010) are kept in the library's dot folder `.sessions/`: `state.json` (sessions and jobs, file names relative to `work/`) and `work/<folder>/` for each job's input, references and result, instead of `os.tmpdir()` (`server/editsStore.ts`). Every changing request and every finished GPT Image run writes the state; the first request after a start restores it.
+- On restore, a job that was still running becomes failed ("Stopped when the app closed"), a session keeps its versions up to the first missing one, jobs of closed sessions are dropped and working folders nothing refers to are removed. Names in `state.json` that are not plain file names are ignored.
+- **Close** discards the unsaved results as before and now also removes the working folders of saved versions; **Save & close** keeps the result in the library with its provenance, as before. The status bar says "Unsaved versions are kept until you close the session".
+- The planner keeps its sessions in memory (unchanged), because its project folder is often synced (Seafile) and the working copies would be synced too. `editsHandler(…, persist)` switches it on.
+
 ### Scripts
 
 `npm run dev:stencil` (port 4330), `serve:stencil` (4332), `desktop:stencil`, `dist:mac:stencil`, `dist:dir:stencil`.

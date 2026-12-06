@@ -615,3 +615,13 @@ Jan decided the frame (one repository, two apps, one version, name, library in A
 - **The Background mode is hidden**; Edit, Create new and Upload stay. The image list keeps its sections (uploads are listed under "Ideas", as in the planner). _Alternative:_ rename "Ideas" to "Uploads" for Stencil Studio only.
 - **Brand colour: stencil purple (#5b3fd1)** for the mark in the top bar, the splash and the app icon (a sheet of paper with a heart outline), so the two apps are easy to tell apart in the Dock. _Change:_ `scripts/desktop-icon.mjs --stencil`, `src/styles.css`, `stencil.html`.
 - **Linux executable `stencil-studio`** for the packaging check; only macOS DMGs are released.
+
+## 2026-12-06: Stencil Studio, phase 2 (export, share, history)
+
+- **Export lives in the studio's top bar, in both apps**, and exports the image on view (focused result, version on view, or the picked image). _Alternative:_ Stencil Studio only (the planner benefits too and the code is the same).
+- **Always PNG, re-encoded in the page**, so uploads in JPEG or WebP export as PNG. **Mirror** is a checkbox in the menu, remembered in the browser; the file name gets `-mirrored`. _Alternative:_ the existing built-in "Mirror" operation as a version (it would change the image in the library, not only the print copy).
+- **The Save dialog opens in Downloads.** _Alternative:_ Desktop or the last folder used.
+- **Share uses Electron's macOS `ShareMenu`** on a temporary copy, which offers AirDrop to a phone. Not on Windows or Linux (the button is hidden). In the browser the Web Share API where available, else only the download.
+- **History = sessions on disk, Stencil Studio only** (Jan chose option A). The planner keeps sessions in memory, because Jan's project is a Seafile folder and the working copies of every result would be synced. _Change:_ the `persist` argument of `editsHandler` in `server/api.ts`.
+- **Close removes the working folders of saved versions too** in Stencil Studio, so `.sessions/` does not grow; the saved images themselves are in the library.
+- **A run that was still going when the app quit is shown as failed** after the restart, with "Stopped when the app closed. Run it again." (no automatic re-run, which could cost money).

@@ -33,6 +33,10 @@ const bridge: import("../src/desktop/bridge.ts").TattooDesktop = {
   clearOpenAIKey: () => call("tattoo:clear-openai-key"),
   initialTheme: initialTheme(),
   setTheme: (theme) => call("tattoo:set-theme", theme),
+  saveImage: (image) => call("tattoo:save-image", image),
+  shareImage: (image) => call("tattoo:share-image", image),
+  // Electron's ShareMenu exists on macOS only.
+  canShare: process.platform === "darwin",
 };
 
 contextBridge.exposeInMainWorld("tattooDesktop", bridge);

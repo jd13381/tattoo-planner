@@ -23,6 +23,7 @@ import {
 } from "./builtin.ts";
 import { useResolvedTheme } from "../ui/useTheme.ts";
 import { appFlavour, appWords } from "../appFlavour.ts";
+import { ExportMenu } from "./ExportMenu.tsx";
 import { showInStudio } from "./edit.ts";
 import { browse, cleared } from "./studioList.ts";
 import { dragHasFiles, StudioBrowser, UploadArea, useStudioView } from "./StudioBrowser.tsx";
@@ -287,6 +288,17 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
       ? (session.assetId ?? "")
       : session.create?.name || "new image"
     : "";
+
+  // The image Export saves or shares: the result shown large, else the version on view, else the
+  // picked image (docs/adr/0031-stencil-studio.md).
+  const exportTarget: { src: string | null; name: string } = focusJob
+    ? { src: hasResult(focusJob) ? resultUrl(focusJob) : null, name: `${sessionTitle} result` }
+    : session
+      ? { src: versionSrc(view), name: view === 0 ? sessionTitle : `${sessionTitle} ${versionName(view)}` }
+      : {
+          src: mode === "edit" && selected ? assetImageUrl(selected.id) : null,
+          name: selected?.id ?? "image",
+        };
 
   const toggleReference = (id: string) =>
     setReferences((r) => (r.includes(id) ? r.filter((x) => x !== id) : r.length < MAX_REFS ? [...r, id] : r));
@@ -1003,6 +1015,7 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
               <span className="studio-bar-title">{barTitle}</span>
             )}
             <span className="spacer" />
+            <ExportMenu src={exportTarget.src} name={exportTarget.name} />
             <span className="segmented" role="group" aria-label="Backdrop">
               {(["dark", "light"] as const).map((b) => (
                 <button
@@ -1114,7 +1127,11 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
                   <kbd className="kbd">Esc</kbd> back
                 </>
               ) : session ? (
-                `Unsaved versions are lost when ${words.app} closes`
+                overview?.persistent ? (
+                  "Unsaved versions are kept until you close the session"
+                ) : (
+                  `Unsaved versions are lost when ${words.app} closes`
+                )
               ) : (
                 ""
               )}

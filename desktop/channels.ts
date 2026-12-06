@@ -8,4 +8,6 @@ export const CHANNELS = {
   setOpenAIKey: "tattoo:set-openai-key",
   clearOpenAIKey: "tattoo:clear-openai-key",
   setTheme: "tattoo:set-theme",
+  saveImage: "tattoo:save-image",
+  shareImage: "tattoo:share-image",
 } as const;
