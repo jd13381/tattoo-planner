@@ -58,8 +58,18 @@ export function commitDelete(token: string, beacon = false): void {
   void fetch(url, { method: "POST", keepalive: true }).catch(() => undefined);
 }
 
-export function importFile(file: File, category: string, person: string | null): Promise<ImportResult> {
-  const q = new URLSearchParams({ name: file.name, category, ...(person ? { person } : {}) });
+export function importFile(
+  file: File,
+  category: string,
+  person: string | null,
+  folder?: "uploads",
+): Promise<ImportResult> {
+  const q = new URLSearchParams({
+    name: file.name,
+    category,
+    ...(person ? { person } : {}),
+    ...(folder ? { folder } : {}),
+  });
   return call(`${ASSETS_IMPORT_ENDPOINT}?${q}`, {
     method: "POST",
     headers: { "Content-Type": file.type.startsWith("image/") ? file.type : "application/octet-stream" },

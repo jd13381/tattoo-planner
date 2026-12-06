@@ -5468,6 +5468,7 @@ fieldset:disabled .props {
   --thumb-bg: var(--studio-checker-a);
   display: grid;
   grid-template-columns: var(--studio-assets-w) minmax(0, 1fr) var(--studio-inspector-w);
+  position: relative;
   height: calc(100dvh - var(--header-h));
   min-height: 560px;
   background: var(--bg);
@@ -5566,18 +5567,81 @@ a.button.primary:hover {
 }
 
 .studio-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.studio-search-row {
+  display: flex;
+  gap: 6px;
+}
+
+.studio-search-row input[type="search"] {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Order, size, hidden images: folded away behind the View button. */
+.studio-view-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--r-md);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-size: var(--fs-xs);
+}
+
+.studio-view-menu label,
+.studio-view-size {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.studio-view-menu select {
+  font-size: var(--fs-xs);
+}
+
+label.studio-view-check {
+  justify-content: flex-start;
+}
+
+.studio-view-groups {
+  display: flex;
+  gap: 6px;
+}
+
+/* Section chips: several can be on; "All" when none is. */
+.studio-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.studio-chips .chip.on,
+.studio-chips button.chip.on:hover {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+  color: var(--accent-text);
+}
+
+.studio-selects {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
 }
 
-.studio-filters input[type="search"] {
-  grid-column: 1 / -1;
-}
-
-.studio-filters select {
+.studio-selects select {
   min-width: 0;
   font-size: var(--fs-xs);
+}
+
+button.studio-clear {
+  align-self: flex-start;
+  font-size: var(--fs-2xs);
 }
 
 .studio-assets-hint {
@@ -5590,21 +5654,58 @@ a.button.primary:hover {
   margin: var(--s-2) 2px;
 }
 
+/* The scrolling list: section groups (or one grid) of thumbnails, --thumb-min wide at least. */
 .studio-thumbs {
   flex: 1;
   min-height: 0;
-  list-style: none;
   margin: 8px -10px 0;
   padding: 4px 10px 12px;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  align-content: start;
-  gap: 12px 10px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-.studio-thumbs > li {
+.studio-thumb-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--thumb-min, 96px), 1fr));
+  align-content: start;
+  gap: 12px 10px;
+}
+
+.studio-group + .studio-group {
+  margin-top: 10px;
+}
+
+button.studio-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
+  height: 28px;
+  margin-bottom: 6px;
+  padding: 0 4px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-align: left;
+}
+
+button.studio-group-head:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.studio-group-caret {
+  width: 10px;
+  color: var(--faint);
+}
+
+.studio-thumb-grid > li {
   position: relative;
   min-width: 0;
 }
@@ -5701,7 +5802,7 @@ button.ref-badge {
   opacity: 0;
 }
 
-.studio-thumbs > li:hover button.ref-badge,
+.studio-thumb-grid > li:hover button.ref-badge,
 button.ref-badge:focus-visible,
 button.ref-badge.on {
   opacity: 1;
@@ -5718,6 +5819,60 @@ button.ref-badge.on:hover {
 button.ref-badge:hover:not(:disabled, .on) {
   background: var(--badge-bg-hover);
   box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+/* Hide / Show in the image's bottom-right corner (the square is as tall as the item is wide), on
+   hover; hidden images are dimmed when listed. */
+.studio-thumb-grid > li {
+  container-type: inline-size;
+}
+
+button.hide-badge {
+  position: absolute;
+  top: calc(100cqw - 26px);
+  right: 6px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--r-pill);
+  background: var(--badge-bg);
+  box-shadow: inset 0 0 0 1px var(--border-hover);
+  color: var(--text);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  opacity: 0;
+}
+
+.studio-thumb-grid > li:hover button.hide-badge,
+button.hide-badge:focus-visible,
+button.hide-badge.on {
+  opacity: 1;
+}
+
+button.hide-badge:hover:not(:disabled) {
+  background: var(--badge-bg-hover);
+}
+
+.studio-thumb-grid > li.is-hidden .studio-thumb img {
+  opacity: 0.45;
+}
+
+/* Files dragged over the studio: one overlay over the whole workspace (.studio is relative). */
+.studio-drop-overlay {
+  position: absolute;
+  inset: 8px;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  color: var(--accent-text);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.studio-upload code {
+  font-size: 0.95em;
 }
 
 button.ref-badge:disabled {

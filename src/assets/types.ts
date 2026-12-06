@@ -51,14 +51,12 @@ export type AssetListing =
 export const ASSETS_SCAN_ENDPOINT = "/api/assets/scan";
 
 export type ScanReport = {
-  /** Images in the scanned folders (images/, photos/ and the older cards/, refs/, existing/, arm-photos/). */
+  /** Images in the project folder, outside exports/ and dot folders. */
   found: number;
   /** Ids of the entries this scan added. */
   added: string[];
   /** Images in a format the browser cannot show (HEIC, TIFF …): not catalogued. */
   unsupported: string[];
-  /** Images outside the scanned folders: not catalogued. */
-  outside: string[];
   /** The data folder has more files than one listing covers; some may be missed. */
   truncated: boolean;
 };
@@ -73,10 +71,6 @@ export function scanSummary(r: ScanReport): string {
   if (r.unsupported.length > 0)
     parts.push(
       `${r.unsupported.length} skipped (HEIC/TIFF; export as JPEG or PNG): ${r.unsupported.slice(0, 3).join(", ")}`,
-    );
-  if (r.outside.length > 0)
-    parts.push(
-      `${r.outside.length} outside images/, photos/ and the other image folders: ${r.outside.slice(0, 3).join(", ")}${r.outside.length > 3 ? " …" : ""}`,
     );
   if (r.truncated) parts.push("the data folder is large; some files may be missed");
   return parts.join(" · ");

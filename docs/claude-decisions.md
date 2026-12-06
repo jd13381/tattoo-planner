@@ -590,3 +590,14 @@ Jan: "Mache mit fable 5.2 nochmal ein komplettes review, das die app analysiert 
 - **`home.webp` is gone**: the full Home screenshot repeated the hero body in "Plan the whole piece"; that section keeps its bullets and the blockout shot.
 - **Pitch texts adjusted to the order:** the intro sentence starts from existing tattoos, "See how it would look on you" became "Start with the ink you already have" with a line that the Anubis is mine, and measuring opens with "Then make the body yours".
 - **Sam is 186 cm with Jan's leg lengths** (`ankle_to_knee` and `knee_to_hip` 45 cm, both legs; Jan): with only the arm measured, the arms looked too long for the legs. Circumferences stay the sample body's, so the mannequin stays slim.
+
+## 2026-12-02: Image studio change requests
+
+Jan asked for four changes and for Claude to build, test and merge them alone. Details in ADR 0030.
+
+- **Every image in the project is catalogued**, not only the known folders; only dot folders and `exports/` (the planner's output) are left out. Images loose in the project root count too. _Alternative:_ a setting with the folders to scan. _Change:_ `scanKind` in `src/assets/scan.ts`.
+- **The studio scans each time its tab opens**, quietly. _Alternative:_ a file watcher (more moving parts on a Seafile folder). _Change:_ the `rescan` effect in `src/edits/ImageEditPage.tsx`.
+- **"Newest first" is the default order**, by position in the manifest (the scan and the studio append), because the manifest has no dates. _Change:_ `DEFAULT_VIEW` in `src/edits/studioList.ts`.
+- **Upload is a fourth mode** in the studio's mode switch, and a drop on the studio uploads in every mode. Uploads are ideas (shared library), listed under Ideas; the first one opens for editing. _Alternative:_ a button in the image list only.
+- **Hide/Show per thumbnail** uses the Assets tab's hide, so a hidden image is hidden in every picker, not only in the studio.
+- **Stencil prompt wording** (black outlines, no shading or fills of grey, opaque white) is Claude's; the artist still draws the real stencil. _Change:_ `STENCIL_INSTRUCTION` in `src/edits/types.ts`.
