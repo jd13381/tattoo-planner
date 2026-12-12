@@ -1,9 +1,10 @@
 // Export and Share of the image on view (docs/adr/0031-stencil-studio.md): a PNG, mirrored on request.
 // The desktop app saves through a native dialog and shares through the macOS share menu (AirDrop,
 // Messages, …); a browser downloads the file and shares through the Web Share API where it can.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { desktopBridge } from "../desktop/bridge.ts";
 import { flipHorizontal } from "../render/builtinOps.ts";
+import { ExportIcon } from "../ui/icons.tsx";
 import { Popover } from "../ui/Popover.tsx";
 import { exportFileName } from "./exportImage.ts";
 import { encodePng, loadPixels } from "./pixelsDom.ts";
@@ -45,13 +46,40 @@ function webShareFiles(): boolean {
   }
 }
 
-export function ExportMenu({ src, name }: { src: string | null; name: string }) {
+/** ⌘E on a Mac, Ctrl+E elsewhere: how the shortcut reads in the tooltip. */
+const SHORTCUT = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "") ? "⌘E" : "Ctrl+E";
+
+/**
+ * Exporting is where a stencil job ends, so the trigger is the bar's primary action, last in the bar,
+ * and ⌘E / Ctrl+E opens it while `active` (the studio is the page on view).
+ */
+export function ExportMenu({
+  src,
+  name,
+  active = true,
+}: {
+  src: string | null;
+  name: string;
+  active?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [mirror, setMirrorState] = useState(storedMirror);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null);
   const desktop = desktopBridge();
   const canShare = desktop ? !!desktop.canShare && !!desktop.shareImage : webShareFiles();
+
+  useEffect(() => {
+    if (!active || !src) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "e" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      e.preventDefault();
+      setNote(null);
+      setOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active, src]);
 
   const setMirror = (on: boolean) => {
     setMirrorState(on);
@@ -106,16 +134,18 @@ export function ExportMenu({ src, name }: { src: string | null; name: string }) 
     <span className="popover-anchor">
       <button
         type="button"
-        className="ghost"
+        className="primary export-button"
         disabled={!src}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={src ? "Save or share this image as a PNG" : "Nothing to export yet"}
+        aria-keyshortcuts="Meta+E Control+E"
+        title={src ? `Save or share this image as a PNG (${SHORTCUT})` : "Nothing to export yet"}
         onClick={() => {
           setNote(null);
           setOpen((o) => !o);
         }}
       >
+        <ExportIcon />
         Export
       </button>
       <Popover open={open} onClose={() => setOpen(false)} label="Export" align="end" className="export-menu">

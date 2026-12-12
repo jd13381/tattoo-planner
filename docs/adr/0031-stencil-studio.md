@@ -30,7 +30,7 @@
 
 ### Export and Share
 
-- An **Export** menu in the studio's top bar, in both apps, for the image on view: the result shown large, else the version on view in a session, else the picked image. Always a PNG (decoded and re-encoded in the page, so a JPEG upload exports as PNG), optionally **mirrored left to right** for stencil printers (`flipHorizontal`, remembered in the browser). The image in the library is never changed.
+- An **Export** menu in the studio's top bar, in both apps, for the image on view. It is the bar's primary button, last in the bar, and ⌘E / Ctrl+E opens it (Jan, 2026-12-12: export is how a stencil job ends, and a ghost button was too easy to miss); in a session "Save & close" is a plain button beside it. It exports: the result shown large, else the version on view in a session, else the picked image. Always a PNG (decoded and re-encoded in the page, so a JPEG upload exports as PNG), optionally **mirrored left to right** for stencil printers (`flipHorizontal`, remembered in the browser). The image in the library is never changed.
 - **Desktop app:** **Save as PNG…** opens a native Save dialog (default folder Downloads); **Share…** (macOS) opens the system share menu (AirDrop, Messages, Mail, …) through Electron's `ShareMenu`, for a copy written to `<temp>/<app name> share/` (emptied on the next share and on quit). The main process accepts only a plain `.png` file name and bytes that start with the PNG signature, at most 200 MB (`desktop/exportFiles.ts`).
 - **Browser:** **Download PNG**, and **Share…** where the browser can share files (Web Share API).
 
