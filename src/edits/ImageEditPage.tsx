@@ -727,7 +727,7 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
                       <span className="checker">
                         <img src={assetImageUrl(a.id)} alt="" loading="lazy" />
                       </span>
-                      <span className="mono">{a.id}</span>
+                      <span className="family-label">{a.id}</span>
                     </button>
                   </li>
                 ))}
@@ -1015,7 +1015,6 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
               <span className="studio-bar-title">{barTitle}</span>
             )}
             <span className="spacer" />
-            <ExportMenu src={exportTarget.src} name={exportTarget.name} />
             <span className="segmented" role="group" aria-label="Backdrop">
               {(["dark", "light"] as const).map((b) => (
                 <button
@@ -1041,7 +1040,6 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
                 </button>
                 <button
                   type="button"
-                  className="primary"
                   disabled={busy || last === 0}
                   title={
                     last === 0
@@ -1054,6 +1052,9 @@ export function ImageEditPage({ active = true }: { active?: boolean }) {
                 </button>
               </>
             )}
+            {/* Last and primary: exporting is how a stencil job ends (docs/adr/0031). */}
+            <span className="toolbar-sep" />
+            <ExportMenu src={exportTarget.src} name={exportTarget.name} active={active} />
           </div>
         )}
 
